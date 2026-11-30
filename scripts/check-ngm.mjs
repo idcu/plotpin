@@ -24,7 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { walkFiles as walkFilesShared, readJson as parseJsonFile } from './lib/fs-utils.mjs';
 
@@ -53,12 +53,14 @@ const keepsName = (src, name) => squash(stripComments(src)).includes(squash(name
 /* G-05：vendor 摘要重写必须留痕。history 每条由前一条 hash 串联，
    改任意字段或删条目都会断链；--check 同时要求最后一条与当前清单一致。 */
 const digestHex = (s) => createHash('sha256').update(s).digest('hex');
+/* 用 execFileSync 传参数数组：走 cmd.exe 的字符串形式里 `^{commit}` 的 `^` 会被当转义符吃掉，
+   祖先校验会永远落到「对象不存在」的降级分支（等于没校验）。 */
 const gitOut = (args) => {
-  try { return execSync(`git ${args}`, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); }
+  try { return execFileSync('git', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); }
   catch (_) { return ''; }
 };
 const gitOk = (args) => {
-  try { execSync(`git ${args}`, { cwd: ROOT, stdio: 'ignore' }); return true; }
+  try { execFileSync('git', args, { cwd: ROOT, stdio: 'ignore' }); return true; }
   catch (_) { return false; }
 };
 const historyPath = () => path.join(ROOT, VENDOR_HISTORY_PATH);
@@ -286,7 +288,7 @@ if (project && lock) {
         for (const subPath of Object.keys(doc.modules).sort()) modules[subPath] = doc.modules[subPath].digest;
         const entry = {
           at: new Date().toISOString(),
-          head: gitOut('rev-parse HEAD'),
+          head: gitOut(['rev-parse', 'HEAD']),
           reason,
           modules
         };
@@ -350,13 +352,16 @@ if (project && lock) {
             fail(`${VENDOR_HISTORY_PATH} 最后一条与当前 vendor 摘要清单不一致（清单被改但未留痕？）`);
           }
         }
-        const cur = gitOut('rev-parse HEAD');
-        if (!cur) fail('无法读取 git HEAD：vendor 摘要历史无法关联提交');
-        else if (last.head && last.head !== cur) {
-          if (!gitOk(`cat-file -e ${last.head}^{commit}`)) {
+        const cur = gitOut(['rev-parse', 'HEAD']);
+        if (!cur) {
+          /* 非 git 检出（源码归档、门禁牙齿用的破坏副本）：链哈希仍能防改写，
+             祖先关系无从校验，降级为告警而不是硬红。 */
+          warn(`${VENDOR_HISTORY_PATH} 的 head 无法校验：当前目录不是 git 检出（链哈希校验仍生效）`);
+        } else if (last.head && last.head !== cur) {
+          if (!gitOk(['cat-file', '-e', String(last.head)])) {
             /* 浅克隆里父提交可能不存在：链哈希已保证条目未被改写，这里降级为告警。 */
             warn(`${VENDOR_HISTORY_PATH} 的 head ${String(last.head).slice(0, 8)} 不在当前克隆中，跳过祖先校验`);
-          } else if (!gitOk(`merge-base --is-ancestor ${last.head} ${cur}`)) {
+          } else if (!gitOk(['merge-base', '--is-ancestor', String(last.head), cur])) {
             fail(`${VENDOR_HISTORY_PATH} 最后一条的 head ${String(last.head).slice(0, 8)} 不是当前 HEAD 的祖先`);
           }
         }
