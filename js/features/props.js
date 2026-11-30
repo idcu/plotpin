@@ -424,6 +424,9 @@ function renderProps(){
       ?row('水平像素',`<input type="number" min="0" step="1" data-field="propCamResPx" value="${Number(o.props.camResPx)||''}">`)
         +row('水平张角 (°)',`<input type="number" min="1" max="179" step="1" data-field="propCamFov" value="${Number(o.props.camFov)||''}" placeholder="${psh===SEC?String(t.fov||90):'90'}">`)
       :'';
+    /* T-14 片2：目录命中时按焦距/传感器换算水平张角；无对象级 camFov 且目录无法换算时标「估算」 */
+    const catFov=cameraCatalogFov(cameraCatalogItemOf(o));
+    const fovHint=catFov?`<div class="hint-text span2" style="grid-column:1/-1">${esc(L('水平张角'))} ${catFov}°${camFovEstimated(o)?esc(L('（估算）')):''}</div>`:'';
     const physHint=isSymbol
       ? `<div class="hint-text span2" style="grid-column:1/-1">${esc(L('符号图元：填 0 为屏幕固定图标；填图元外接宽度（米）后按真实比例随底图缩放，朝向随朝向角旋转。'))}</div>`
       : canScale
@@ -442,7 +445,7 @@ function renderProps(){
       ${o.props.photoId?`<div class="span2" style="grid-column:1/-1"><img data-photo-img="${esc(o.props.photoId)}" alt="${esc(L('设备照片'))}" style="max-width:100%;max-height:160px;border-radius:4px;border:1px solid #334155"></div>`:''}
       ${row('图标大小',`<input type="range" min=".5" max="3" step=".05" data-field="iconSize" value="${Number(o.iconSize)||1}"><span class="hint-text">${(Number(o.iconSize)||1).toFixed(2)}×（${esc(L('顶栏还有全局点大小'))}）</span>`)}
       ${canScale?row('物理尺寸(m)',`<input type="number" min="0" step=".1" data-field="phys" value="${fmt(o.phys||0)}">`):''}
-      ${doriInputs}${physHint}
+      ${doriInputs}${fovHint}${physHint}
       ${renderAnnotToggles(o)}`;
   }else if(o.kind==='text'){
     specific=`${row('文字',`<input type="text" data-field="text" value="${esc(o.text||'')}">`)}
@@ -725,7 +728,19 @@ function applyField(el,o,changed){
     el.classList.remove('field-invalid');
     o[k]=Number(el.value);
   }
-  else if(['width','height','angle','strokeWidth','phys'].includes(k)) o[k]=Math.max(0,Number(el.value)||0);
+  else if(k==='width'||k==='height'){
+    /* T-D：尺寸字段必须为正有限数。旧实现把空值/负值写成 0，而载入清洗会丢弃
+       width<=0 / height<=0 的平行四边形，重开工程即静默丢对象。 */
+    const v=Number(el.value);
+    if(!isCoordInput(el)||!(v>0)){
+      if(!(el.validity&&el.validity.badInput)) el.value=fmt(o[k]);
+      markFieldInvalid(el);
+      return;
+    }
+    el.classList.remove('field-invalid');
+    o[k]=v;
+  }
+  else if(['angle','strokeWidth','phys'].includes(k)) o[k]=Math.max(0,Number(el.value)||0);
   else if(k==='closed'){
     if(el.checked && o.points.length<3){ el.checked=false; toast('闭合区域至少需要 3 个节点，请先插入节点','warn'); return; }
     o.closed=el.checked;

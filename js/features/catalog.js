@@ -2,19 +2,19 @@
 const CATALOG_SCHEMA='plotpin-catalog/v1',CATALOG_KEY='catalog:current',QUOTE_SNAPSHOT_KEY='quote:last';
 let currentCatalog=null;
 function catalogValidate(r){
-  if(!r||typeof r!=='object'||Array.isArray(r))throw Error('目录根对象非法');
-  if(r.schema!==CATALOG_SCHEMA)throw Error('schema 须为 '+CATALOG_SCHEMA);
-  if(!Array.isArray(r.items)||!r.items.length)throw Error('items 须非空');
-  if(r.items.length>2000)throw Error('型号数超过上限 2000');
+  if(!r||typeof r!=='object'||Array.isArray(r))throw Error(L('目录根对象非法'));
+  if(r.schema!==CATALOG_SCHEMA)throw Error(L('schema 须为 ')+CATALOG_SCHEMA);
+  if(!Array.isArray(r.items)||!r.items.length)throw Error(L('items 须非空'));
+  if(r.items.length>2000)throw Error(L('型号数超过上限 2000'));
   const seen=new Set(),items=r.items.map((it,i)=>{
     const at='第'+(i+1)+'项';
-    if(!it||typeof it!=='object')throw Error(at+'非对象');
+    if(!it||typeof it!=='object')throw Error(at+L('非对象'));
     const vendor=String(it.vendor??'').trim(),model=String(it.model??'').trim(),price=Number(it.price),params=it.params;
-    if(!vendor||!model)throw Error(at+'厂商/型号缺');
-    if(!Number.isFinite(price)||price<0||price>1e9)throw Error(at+'单价非法');
-    if(params!==undefined&&(!params||typeof params!=='object'||Array.isArray(params)))throw Error(at+'params 须为对象');
+    if(!vendor||!model)throw Error(at+L('厂商/型号缺'));
+    if(!Number.isFinite(price)||price<0||price>1e9)throw Error(at+L('单价非法'));
+    if(params!==undefined&&(!params||typeof params!=='object'||Array.isArray(params)))throw Error(at+L('params 须为对象'));
     const key=vendor+'\u0001'+model;
-    if(seen.has(key))throw Error(at+'厂商型号重复');
+    if(seen.has(key))throw Error(at+L('厂商型号重复'));
     seen.add(key);
     return {vendor,model,category:String(it.category||'其他').slice(0,40),unit:String(it.unit||'台').slice(0,10),price,params:params||{}};
   });
@@ -64,6 +64,8 @@ function exportCatalogJSON(){
   toast('目录已导出','success');
 }
 async function deleteCatalog(){
+  /* T-C：目录删除不可撤销（BOM/报价会降级），只读态必须拒绝。 */
+  if(!guardWrite(L('删除产品目录')))return false;
   if(!currentCatalog)return toast('未载入目录','warn');
   if(!confirm(L('删除目录？BOM 降级为名称/数量。')))return;
   try{await idbDeleteKey(CATALOG_KEY);currentCatalog=null;toast('目录已删除','success');renderProps()}catch(e){toast(L('删除失败：{msg}',{msg:e.message}),'error')}

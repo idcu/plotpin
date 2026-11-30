@@ -109,7 +109,12 @@ function applyTableCommonCells(o,c){
   if(tn){ const t=state.objectTypes.find(x=>x.kind===o.kind&&x.name===tn); if(t) o.typeId=t.id; }
   const ln=c('图层');
   if(ln){ const l=state.layers.find(x=>x.name===ln); if(l) o.layerId=l.id; }
-  const vis=tableBoolValue(c('显示')); if(vis!==undefined) o.visible=vis;
+  const vis=tableBoolValue(c('显示'));
+  if(vis!==undefined){
+    /* T-08b：「显示」导出的是 effectiveVisible（对象 ∧ 图层）。若仅因图层隐藏而为「否」，
+       导入时不得把对象永久隐藏；只有图层本身可见时才写对象级 visible，保证往返可逆。 */
+    if(!(vis===false && layerOf(o).visible===false)) o.visible=vis;
+  }
   const lk=tableBoolValue(c('锁定')); if(lk!==undefined) o.locked=lk;
   const note=c('备注'); if(note!==''){ o.props=o.props||{}; o.props.note=note; }
   applyLedgerCells(o,c);
@@ -403,6 +408,11 @@ function rowsToObjectsPlan(rows,opts){
     /* 折线/尺寸标注：从「节点坐标」列重建（基点 X/Y 取首节点）；无坐标列无法新建 */
     if(kind==='line'||kind==='dimension'){
       const pts=parseNodeCoords(c('节点坐标'));
+      /* T-08b：节点数受 APP_LIMITS.SHAPE_POINTS_MAX 约束；落盘会被静默截断，导入阶段必须直接拒绝整行。 */
+      if(pts.length>APP_LIMITS.SHAPE_POINTS_MAX){
+        problem(where+'：节点数 '+pts.length+' 超过上限 '+APP_LIMITS.SHAPE_POINTS_MAX+'，已跳过');
+        return;
+      }
       const subtype=kind==='dimension'?(DIM_SUB_BY_LABEL[c('标注类型')]||'distance'):'';
       const minPts=(kind==='dimension'&&subtype!=='ruler'&&subtype!=='distance')?3:2;
       if(pts.length<minPts){
@@ -494,6 +504,10 @@ function applyTableImport(plan){
       if(o.kind==='line'||o.kind==='dimension'){
         /* 折线/标注：「节点坐标」整体替换并同步基点；只改 X/Y 时按基点平移全部节点，杜绝锚点与节点脱节 */
         const pts=parseNodeCoords(c('节点坐标'));
+        if(pts.length>APP_LIMITS.SHAPE_POINTS_MAX){
+          problem(where+'：节点数 '+pts.length+' 超过上限 '+APP_LIMITS.SHAPE_POINTS_MAX+'，已跳过');
+          return;
+        }
         if(pts.length){
           const wantClosed=o.kind==='line'&&c('闭合')!==''?tableBool(c('闭合')):o.closed;
           const wantSub=o.kind==='dimension'&&c('标注类型')?DIM_SUB_BY_LABEL[c('标注类型')]:o.subtype;
@@ -569,6 +583,8 @@ function applyTableImport(plan){
       }
       /* P1-C5：新增行与更新行共用「名称」语义；点/矩形/折线/标注不能只更新时不丢、新增时丢。 */
       const name=c('名称'); if(name!=='') o.text=name;
+      /* T-08b：「编号」列是导出台账的主键；新增行必须沿用用户填写的编号，否则回填时提示编号不存在。 */
+      const code=c('编号'); if(code) o.name=code;
       applyTableCommonCells(o,c);
       const target=cr.floorId&&cr.floorId!==state.activeFloorId?floorObjects.get(cr.floorId):null;
       const list=target||state.objects;

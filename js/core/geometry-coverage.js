@@ -14,6 +14,9 @@ function cameraFootprint(o){
   if(shape==='square') return {kind:'square',id:o.id,name:o.name||'',x:o.x,y:o.y,r:r/2,angle:Number(o.angle)||0};
   return null;
 }
+/* 相机目录数据归 core 持有：features/camera-catalog.js 负责校验与写入，
+   core 只读，避免 core→features 反向依赖（check.mjs 契约） */
+let currentCameraCatalog=null;
 /** DORI 最远判读距离（m）：水平像素 resPx 在水平张角 fov(°) 下的像元密度
  *  = resPx / (2·d·tan(fov/2))，要求 ≥ pxPerM（阈值见 config.js 的 DORI_LEVELS）→
  *  d ≤ resPx/(2·pxPerM·tan(fov/2))。参数非法（≤0 或 fov 不在 0–180）返回 0，绝不产生 NaN/Infinity。 */
@@ -22,12 +25,42 @@ function doriMaxDistance(resPx,fov,pxPerM){
   if(!(w>0)||!(a>0&&a<180)||!(t>0)) return 0;
   return w/(2*t*Math.tan(a*Math.PI/360));
 }
-/** 点设备的水平张角：优先对象级 props.camFov（1–179°），其次类型 fov；都没有返回 0 */
+/** 相机目录匹配：厂商+型号优先；仅型号且唯一时也算命中（与产品目录同口径） */
+function cameraCatalogItemOf(o){
+  const items=(typeof currentCameraCatalog!=='undefined'&&currentCameraCatalog&&currentCameraCatalog.items)||[];
+  if(!items.length)return null;
+  const v=String((o&&o.props&&o.props.vendor)||'').trim(),m=String((o&&o.props&&o.props.model)||'').trim();
+  if(!m)return null;
+  const exact=items.find(it=>it.model===m&&it.vendor===v);
+  if(exact)return exact;
+  if(v)return null;
+  const same=items.filter(it=>it.model===m);
+  return same.length===1?same[0]:null;
+}
+/** 由焦距与传感器宽度换算水平视场角（2·atan(w/(2f))）；缺焦距则退回目录 fov */
+function cameraCatalogFov(item){
+  if(!item)return 0;
+  const f=Number(item.focalMm),w=Number(item.sensorWidthMm);
+  if(f>0&&w>0)return +(2*Math.atan(w/(2*f))*180/Math.PI).toFixed(2);
+  const own=Number(item.fov);
+  return own>0&&own<180?own:0;
+}
+/** 点设备的水平张角：对象级 props.camFov → 相机目录换算 → 类型 fov；都没有返回 0 */
 function camFovOf(o){
   const own=Number(o&&o.props&&o.props.camFov);
   if(own>0&&own<180) return own;
+  const cat=cameraCatalogFov(cameraCatalogItemOf(o));
+  if(cat>0&&cat<180) return cat;
   const f=Number((getType(o&&o.typeId)||{}).fov);
   return f>0&&f<180?f:0;
+}
+/** 张角是否为「估算」：无对象级 camFov、且目录也无法换算（落回目录 fov 或类型 fov） */
+function camFovEstimated(o){
+  const own=Number(o&&o.props&&o.props.camFov);
+  if(own>0&&own<180) return false;
+  const item=cameraCatalogItemOf(o);
+  if(item&&Number(item.focalMm)>0&&Number(item.sensorWidthMm)>0) return false;
+  return camFovOf(o)>0;
 }
 /** 单台点设备的 DORI 结果：仅扇形/圆形覆盖参与；缺分辨率或张角时各级 maxM 为 0（UI 显示「未填」） */
 function doriRows(o){
@@ -35,8 +68,18 @@ function doriRows(o){
   if(shape!==SEC&&shape!==CIR) return null;
   const resPx=Math.max(0,Math.round(Number(o.props&&o.props.camResPx)||0));
   const fov=camFovOf(o);
-  return {id:o.id,name:o.name||'',resPx,fov,
+  return {id:o.id,name:o.name||'',resPx,fov,estimated:camFovEstimated(o),
     levels:DORI_LEVELS.map(l=>resPx>0&&fov>0?doriMaxDistance(resPx,fov,l.pxPerM):0)};
+}
+/** DORI 四环绘制数据（纯函数，只供画布叠加层）：仅扇形/圆形、有分辨率与张角且至少一级距离>0 时产出；
+ *  方形/杆型/图标点不画环，避免把非视场设备误读为光学覆盖。返回 0 或 1 个描述对象，便于自测与渲染共用。 */
+function doriRingSpecs(o){
+  const rows=doriRows(o);
+  if(!rows||!(rows.resPx>0)||!(rows.fov>0))return [];
+  const shape=(getType(o&&o.typeId)||{}).scaleShape;
+  const levels=DORI_LEVELS.map((l,i)=>({key:l.key,name:l.name,m:rows.levels[i]})).filter(l=>l.m>0);
+  if(!levels.length)return [];
+  return [{x:o.x,y:o.y,angle:Number(o.angle)||0,fov:shape===CIR?360:rows.fov,shape,levels}];
 }
 /** 覆盖率预筛包围盒：方形按旋转后的真实外接范围（半边长 r 的正方形旋转后
  *  半宽 = r·(|cos|+|sin|)），扇形/圆形仍为半径 r。预筛只允许偏大，不允许偏小。 */

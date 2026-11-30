@@ -71,7 +71,8 @@ $('markerScaleInput')?.addEventListener('input',e=>{
   $('markerScaleLabel').textContent=Number(state.settings.markerScale).toFixed(1)+'×';
   scheduleSave(); requestRender();
 });
-$('filterText').addEventListener('input',renderList);
+/* 逐键过滤与对象表/图层/统计的其余整块重绘共用 400ms 合并（T-10：5k 行时每次击键直接 renderList 约 23ms） */
+$('filterText').addEventListener('input',scheduleListsRefresh);
 /* 清单筛选多选：空集合=全部；类型选项随对象类别联动 */
 const filterKinds=new Set(), filterTypes=new Set(), filterLayers=new Set();
 const FILTER_KINDS=['point','rect','line','arc','text','dimension'];
@@ -229,7 +230,8 @@ function renderList(){
     refreshSelectionUI();
   }));
   $('objectTbody').querySelectorAll('[data-row-select]').forEach(chk=>chk.addEventListener('click',e=>{
-    e.stopPropagation(); const id=chk.dataset.rowSelect; chk.checked?selectedIds.add(id):selectedIds.delete(id); refreshUI();
+    /* T-10：单行勾选只影响选中集与勾选状态，不重建 5k 行（refreshUI 约 116ms/次） */
+    e.stopPropagation(); const id=chk.dataset.rowSelect; chk.checked?selectedIds.add(id):selectedIds.delete(id); refreshSelectionUI();
   }));
   $('objectTbody').querySelectorAll('[data-toggle-visible]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(!guardWrite()) return; const o=state.objects.find(x=>x.id===b.dataset.toggleVisible); if(!isEditable(o)) return toast('对象或图层已锁定','warn'); pushHistory(); o.visible=!o.visible; commitChange(undefined,[o.id]); });
   $('objectTbody').querySelectorAll('[data-toggle-lock]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(!guardWrite()) return; const o=state.objects.find(x=>x.id===b.dataset.toggleLock); if(layerOf(o).locked) return toast('图层已锁定','warn'); pushHistory(); o.locked=!o.locked; commitChange(undefined,[o.id]); });
@@ -846,8 +848,10 @@ function runCoverageAnalysis(){
   const dori=state.objects.filter(o=>effectiveVisible(o)).map(doriRows).filter(Boolean);
   const doriBlock=dori.length?`<div style="margin-top:12px"><b>${esc(L('DORI 最远判读距离'))}</b>
     <div class="hint-text">${esc(L('按水平像素与张角估算；阈值见 IEC 62676-4（25/62.5/125/250 px/m）。'))}</div>
+    <label class="hint-text" style="display:block;margin:4px 0"><input type="checkbox" id="doriRingsChk" ${doriRingsVisible?'checked':''}> ${esc(L('显示 DORI 四环'))}</label>
+    <div class="hint-text">${esc(L('DORI 四环为距离示意，非合规审图。'))}</div>
     <div class="scroll"><table><thead><tr><th>${esc(L('名称'))}</th><th>${esc(L('水平像素'))}</th><th>${esc(L('水平张角'))}</th>${DORI_LEVELS.map(l=>`<th>${esc(L(l.name))}</th>`).join('')}</tr></thead><tbody>${
-      dori.map(d=>{const ok=d.resPx&&d.fov;return `<tr><td>${esc(d.name)}</td><td>${d.resPx||esc(L('未填'))}</td><td>${d.fov?d.fov+'°':esc(L('未填'))}</td>${
+      dori.map(d=>{const ok=d.resPx&&d.fov;return `<tr><td>${esc(d.name)}</td><td>${d.resPx||esc(L('未填'))}</td><td>${d.fov?d.fov+'°'+(d.estimated?esc(L('（估算）')):''):esc(L('未填'))}</td>${
         d.levels.map(m=>`<td>${ok?fmt(m)+' m':esc(L('未填'))}</td>`).join('')}</tr>`}).join('')
     }</tbody></table></div></div>`:'';
   const legend=`<div style="display:flex;gap:16px;font-size:12px;color:#475569;margin-top:12px">
@@ -862,6 +866,9 @@ function runCoverageAnalysis(){
     {text:L('清除叠加层'),class:'',click:()=>{ clearCoverageResult(); invalidateStatic(); closeModal(); requestRender(); }},
     {text:L('关闭'),class:'primary',click:closeModal}
   ]);
+  /* 四环开关只改运行时变量：不写 settings/工程/撤销栈，默认关闭时导出与旧版一致 */
+  const ringChk=$('doriRingsChk');
+  if(ringChk) ringChk.onchange=()=>{ doriRingsVisible=ringChk.checked; invalidateStatic(); requestRender(); };
 }
 /**
  * 布点优化：输入视场参数与目标覆盖率，贪心给出新增点位建议及「加一台能提升多少」。

@@ -1002,7 +1002,9 @@ function collabHandleMessage(msg,from){
   }
   if(msg.t==='rules-apply'){
     /* C2：绕开 mergeRuleSide 的本地优先；normalizeRuleConfig 白名单化来件并压一条历史，
-       markDirty('clear') = 整层刷新 + 保存、不广播 → 应用后不回发。 */
+       markDirty('clear') = 整层刷新 + 保存、不广播 → 应用后不回发。
+       T-C：来件是远端写入，本地只读时不得入栈/落盘（旧实现用 pushHistory(true) 绕过了守卫）。 */
+    if(isReadOnly()){ collabRecordError(L('只读模式：已忽略对端的规则变更')); return; }
     const next=normalizeRuleConfig(msg.rules);
     if(JSON.stringify(next)!==JSON.stringify(state.rules)){
       pushHistory(true);

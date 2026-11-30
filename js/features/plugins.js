@@ -218,8 +218,10 @@
     if (typeof global.markDirty === 'function') global.markDirty('settings');
     else if (typeof global.scheduleSave === 'function') global.scheduleSave();
   }
-  /** 注册类型进入当前工程（若不存在则追加；同 id 覆盖时替换定义）；后续新建/载入工程都会带上 */
+  /** 注册类型进入当前工程（若不存在则追加；同 id 覆盖时替换定义）；落盘随工程走，不跨工程泄漏 */
   function installType(t) {
+    /* T-C：插件类型会写入工程、落盘并广播，只读态必须拒绝。 */
+    if (!guardWrite(L('注册插件类型'))) return false;
     const st = appState();
     if (st && Array.isArray(st.objectTypes)) {
       const i = st.objectTypes.findIndex(x => x && x.id === t.id);
@@ -356,8 +358,8 @@
     return true;
   }
   function addType(def, ownerId) {
+    if (!guardWrite(L('注册插件类型'))) return false;
     const t = normalizeObjectType(def);
-    const list = builtinTypes();
     const prev = pluginTypes.get(t.id);
     const prevOwner = typeOwners.get(t.id) || '';
     /* RT-P2-09：卸载时仍被对象引用的类型会保留注册（否则对象丢失外观）。
@@ -365,27 +367,22 @@
        其它插件或可信调用方仍不可抢占。 */
     const sameOwner = !!prev && !!ownerId && prevOwner === ownerId;
     if (prev && !sameOwner) throw new Error('类型 id 已存在：' + t.id);
-    if (!prev && list && list.some(x => x && x.id === t.id)) throw new Error('类型 id 已存在：' + t.id);
+    /* T-12：内置类型仍不可被插件占用；但插件类型只进当前工程，不再并入全局内置表
+       （旧实现写 BUILTIN_TYPES，导致新工程/其它工程都带上该类型，等于跨工程泄漏）。 */
+    const builtins = builtinTypes();
+    if (!prev && builtins && builtins.some(x => x && x.id === t.id)) throw new Error('类型 id 已存在：' + t.id);
     pluginTypes.set(t.id, t);
     if (ownerId) typeOwners.set(t.id, ownerId);
-    if (list) {
-      const i = list.findIndex(x => x && x.id === t.id);
-      if (i >= 0) list[i] = t;
-      else list.push(t);
-    }
     installType(t);
     return true;
   }
   function removeType(id) {
+    if (!guardWrite(L('移除插件类型'))) return false;
     const t = pluginTypes.get(String(id));
     if (!t || typeInUse(t.id)) return false;
     pluginTypes.delete(t.id);
     typeOwners.delete(t.id);
-    const list = builtinTypes();
-    if (list) {
-      const i = list.findIndex(x => x && x.id === t.id);
-      if (i >= 0) list.splice(i, 1);
-    }
+    /* T-12：插件类型从不在全局内置表里，注销只需清当前工程；不再 do builtin 表 splice */
     const st = appState();
     if (st && Array.isArray(st.objectTypes)) {
       st.objectTypes = st.objectTypes.filter(x => !x || x.id !== t.id);
@@ -738,8 +735,11 @@
     return new Promise(resolve => {
       const timer = setTimeout(() => {
         rec.pending.delete(callId);
-        disablePlugin(rec, '调用超时（>' + PLUGIN_CALL_TIMEOUT + 'ms）已终止');
-        resolve({ ok: false, error: '调用超时（>' + PLUGIN_CALL_TIMEOUT + 'ms）已终止' });
+        /* T-12：超时只拒绝本次调用并给出可见提示，不禁用整个插件。
+           旧实现直接 disablePlugin，一次坏文件/一次超时就让插件永久不可用。 */
+        const msg = '调用超时（>' + PLUGIN_CALL_TIMEOUT + 'ms），本次调用已终止';
+        if (typeof global.toast === 'function') global.toast('插件调用超时：' + rec.id + ' · ' + msg, 'warn');
+        resolve({ ok: false, error: msg, timeout: true });
       }, PLUGIN_CALL_TIMEOUT);
       rec.pending.set(callId, { resolve, timer, fallback });
       rec.worker.postMessage({ __pp: 1, token: rec.token, type: 'invoke', callId, kind, id, input });
@@ -852,7 +852,7 @@
     unregisterExporter(id) { return removeExporter(String(id), null); },
     registerImporter(def) { return addImporter(def, null); },
     unregisterImporter(ext) { return removeImporter(ext, null); },
-    /** 注册自定义设备/区域/折线类型：写入内置类型表并立即出现在当前工程的类型下拉 */
+    /** 注册自定义设备/区域/折线类型：写入当前工程并立即出现在类型下拉（工程级，不并入全局内置表） */
     registerObjectType(def) { return addType(def, null); },
     /** 注销插件类型；被对象使用时拒绝，避免既有图纸丢失外观 */
     unregisterObjectType(id) { return removeType(id); },
@@ -920,10 +920,14 @@
       return Promise.resolve(file && typeof file.arrayBuffer === 'function' ? file.arrayBuffer() : new ArrayBuffer(0)).then(buf => {
         /* E1：file.size 可被伪造；读出的真实字节同样按上限拦截，再注入 ctx.bytes 供沙箱导入器使用。 */
         if (!buf || buf.byteLength > max) throw new Error('文件过大（上限 ' + Math.round(max / 1048576) + ' MB）');
+        const st = read ? appState() : null;
         const input = {
           file: { name: String(file && file.name || ''), size: Number(file && file.size || 0), type: String(file && file.type || '') },
           bytes: buf,
-          state: read ? global.persistableState() : null
+          state: read ? global.persistableState() : null,
+          /* T-12：导入器 ctx 补齐工程名与场地描述（与导出器 ctx 同名同义，同受 state:read 约束） */
+          projectName: st && st.meta ? String(st.meta.name || '') : '',
+          site: read && typeof global.siteDescription === 'function' ? global.siteDescription() : ''
         };
         return invokeSandbox(rec, 'importer', normExt(imp.ext), input, '');
       }).catch(err => {
@@ -931,9 +935,13 @@
       });
     }
     try {
+      const st = appState();
       const result = imp.run({
         file,
-        state: appState(),
+        state: st,
+        /* T-12：与导出器 ctx 对齐，补齐 projectName 与场地描述 */
+        projectName: st && st.meta ? String(st.meta.name || '') : '',
+        site: typeof global.siteDescription === 'function' ? global.siteDescription() : '',
         toast: global.toast,
         commitChange: global.commitChange,
         downloadBlob: global.downloadBlob

@@ -29,6 +29,12 @@ async function importJsonFile(f){
     const textErrs=importLimitErrors({chars:text.length});
     if(textErrs.length) throw new Error('超限：'+importLimitMessage(textErrs));
     const p=JSON.parse(text);
+    if(p.schema===CAMERA_CATALOG_SCHEMA){
+      /* T-14 片1：相机目录数据包走独立校验通道；失败不落库、不触碰当前工程 */
+      try{ await importCameraCatalog(p); toast(L('目录已导入：{n} 个型号',{n:currentCameraCatalog.items.length}),'success'); }
+      catch(e){ toast(L('目录导入失败：{msg}',{msg:e.message}),'error'); }
+      return;
+    }
     if(p.schema===CATALOG_SCHEMA){
       try{ await importCatalog(p); renderProps(); toast(L('目录已导入：{n} 个型号',{n:currentCatalog.items.length}),'success'); }
       catch(e){ toast(L('目录导入失败：{msg}',{msg:e.message}),'error'); }

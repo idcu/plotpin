@@ -12,7 +12,9 @@ function isEditable(o){ const l=layerOf(o); return !o.locked && !l.locked; }
 /* 命中序缓存（P1-04）：按 z 升序，取结果时从后往前 = 视觉最上层优先。
    缓存键 = 对象数 + zVersion；增删/重排/载入由 bumpZVersion 置脏。 */
 let hitOrderCache=null,hitOrderKey='';
-function bumpZVersion(){ zVersion++; hitOrderCache=null; }
+/* 按 id 取对象的帧级索引缓存（T-10）：键与 hitOrderCache 同源，增删/重排/载入即失效 */
+let frameIndexCache=null,frameIndexKey='';
+function bumpZVersion(){ zVersion++; hitOrderCache=null; frameIndexCache=null; }
 function hitOrderObjects(){
   const objs=state.objects||[];
   const key=objs.length+'|'+zVersion;
@@ -185,16 +187,26 @@ function sceneStaticContentKey(cssW,cssH,d){
     refSig()                                       /* V-5：参照版内容/不透明度/闪烁相位同样必须重建 */
   ].join('|');
 }
+/** 帧级「id → 对象」索引：全选时 lodSelectedSig 每帧都要按 id 取对象，
+ *  旧实现在 n>64 时每帧重建一次 10k 条的 Map（10000 对象实测约 2.8ms/次）。
+ *  键取「对象数 + zVersion」，与 hitOrderObjects 同一套失效规则。 */
+function frameObjectIndex(){
+  const arr=state.objects||[];
+  const key=arr.length+'|'+zVersion;
+  if(frameIndexCache&&frameIndexKey===key) return frameIndexCache;
+  frameIndexKey=key; frameIndexCache=objectIndexById(arr);
+  return frameIndexCache;
+}
 /**
  * 选中对象里“标签本会被 LOD 藏掉”的 id 签名：并入静态层内容键，
  * 让选中/取消选中时重建一次，保证「选中对象始终显示全部标签」。
- * 通常选中集很小；全选等大集合走一次对象索引，避免逐个 find 的 O(N²)。
+ * 通常选中集很小；全选等大集合复用帧级对象索引（frameObjectIndex），避免逐个 find 的 O(N²)。
  */
 function lodSelectedSig(){
   const n=selectedIds.size;
   if(!n) return '';
   const zoom=Number(state.viewport&&state.viewport.zoom)||1;
-  const idx=n>64?objectIndexById():null;
+  const idx=n>64?frameObjectIndex():null;
   const ids=[];
   selectedIds.forEach(id=>{
     const o=idx?idx.get(id):(state.objects||[]).find(x=>x&&x.id===id);
@@ -232,6 +244,7 @@ function drawStaticContent(sc,v,d,cssW,cssH,toS,iconBoost,exportGain,dynSet,view
   if(typeof ghostPaint==='function') ghostPaint(sc,v,toS);   /* G-1：参考层压在底图/场地之上、网格与对象之下 */
   drawGrid(sc,v,d,cssW,cssH,toS);
   drawCoverage(sc,v,d);
+  drawDoriRings(sc,v,d,toS);
   drawSiteAnnotations(sc,v,toS);
   drawAxes(sc,v,toS,cssH);
   /* 裁剪预筛用保守 O(1) 包围盒（P2-3）：圆/椭圆/扇形不再逐对象 72 段取样。
@@ -463,6 +476,7 @@ function drawScene(c,v,cssW,cssH,opt={}){
   drawSite(c,v,toS);
   drawGrid(c,v,d,cssW,cssH,toS);
   drawCoverage(c,v,d);
+  drawDoriRings(c,v,d,toS);
   drawSiteAnnotations(c,v,toS);
   drawAxes(c,v,toS,cssH);
   const visible=state.objects.filter(opt.objectFilter||isVisible).sort((a,b)=>a.z-b.z);
@@ -775,6 +789,42 @@ function drawCoverage(c,v,d){
     if(!r.nx||!r.ny) continue;
     const top=toS([r.minX,r.minY+r.ny*r.cell]);
     c.drawImage(canvas,top[0],top[1],r.nx*r.cell*v.zoom,r.ny*r.cell*v.zoom);
+  }
+  c.restore();
+}
+/* DORI 四环叠加（片3）：只画 drawDoriRings 的读模型结果，不写回 coverageResult、不参与任何面积统计。
+   环半径取 doriRingSpecs 的米值，扇形按朝向张角画弧，圆形画整圆；关闭时整函数立即返回。 */
+const DORI_RING_STYLE={
+  detect:{color:'#16a34a',dash:[8,5]}, observe:{color:'#2563eb',dash:[4,4]},
+  recognize:{color:'#d97706',dash:[10,4,2,4]}, identify:{color:'#dc2626',dash:[2,3]}
+};
+function drawDoriRings(c,v,d,toS){
+  if(!doriRingsVisible) return;
+  const specs=state.objects.filter(o=>effectiveVisible(o)).flatMap(doriRingSpecs);
+  if(!specs.length) return;
+  c.save();
+  for(const s of specs){
+    const center=toS([s.x,s.y]);
+    const base=s.angle*Math.PI/180, half=(s.fov>=360?Math.PI:s.fov*Math.PI/360);
+    const segs=s.fov>=360?96:Math.max(8,Math.ceil(s.fov/180*48));
+    for(const lv of s.levels){
+      const st=DORI_RING_STYLE[lv.key]||{color:'#475569',dash:[]};
+      const rM=lv.m, rPx=rM*v.zoom;
+      if(!(rPx>1)) continue;
+      c.strokeStyle=st.color; c.lineWidth=1.2; c.setLineDash(st.dash);
+      c.beginPath();
+      for(let k=0;k<=segs;k++){
+        const a=base-half+2*half*k/segs;
+        const p=toS([s.x+rM*Math.cos(a),s.y+rM*Math.sin(a)]);
+        if(k) c.lineTo(p[0],p[1]); else c.moveTo(p[0],p[1]);
+      }
+      c.stroke();
+      /* 标签只落在环上，避免遮挡中心设备；屏幕半径过小时跳过（密集城区不堆字） */
+      if(rPx>=24){
+        const lp=toS([s.x+rM*Math.cos(base),s.y+rM*Math.sin(base)]);
+        drawScreenTag(c,lp[0]+4,lp[1]-8,L(lv.name)+' '+fmt(lv.m)+' m');
+      }
+    }
   }
   c.restore();
 }

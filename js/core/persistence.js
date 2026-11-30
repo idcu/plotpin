@@ -305,14 +305,18 @@ function stampRestoreCommit(prev){
   if(!prev||typeof prev!=='object') return {tombstoned:0,stamped:0,floors:0};
   const diff=diffSnapshots(prev,state);
   /* 墓碑取恢复前后两侧的并集最新值：目标快照可能早于「删除」，只看 state 会漏掉刚发生的墓碑。 */
-  const tombTimes=new Map();
+  const tombByKey=new Map();
   [prev.tombstones,state.tombstones].forEach(arr=>{
     (Array.isArray(arr)?arr:[]).forEach(t=>{
       if(!t||t.id===undefined) return;
-      const key=(t.kind||'object')+':'+String(t.id);
-      if((t.deletedAt||'')>(tombTimes.get(key)||'')) tombTimes.set(key,t.deletedAt||'');
+      const kind=TOMBSTONE_KINDS.includes(t.kind)?t.kind:'object';
+      const key=kind+':'+String(t.id);
+      const at=t.deletedAt||'';
+      const cur=tombByKey.get(key);
+      if(!cur||at>cur.deletedAt) tombByKey.set(key,{id:String(t.id),kind,deletedAt:at});
     });
   });
+  const tombTimes=new Map([...tombByKey].map(([k,v])=>[k,v.deletedAt]));
   const removedFloors=new Set(), touchedFloors=new Set();
   diff.items.forEach(it=>{
     if(it.scope!=='scene') return;
@@ -342,6 +346,17 @@ function stampRestoreCommit(prev){
     removedFloors.forEach(fid=>{ markTombstone(fid,'floor',floorWriteTimeOf(prevFloors.get(fid))); tombstoned++; });
   }
   touchedFloors.forEach(fid=>touchFloor(fid));
+  /* T-07（D-01）：回滚会用快照 tombstones 整体替换当前集合。「快照后新增又删除」的对象
+     在 prev 与目标两侧都不存在，diff 看不到，只留在 prev.tombstones —— 这里按 key 并回
+     并取最新删除时间，否则与离线副本合并时已删对象会复活。 */
+  state.tombstones=Array.isArray(state.tombstones)?state.tombstones:[];
+  const stateTomb=new Map(state.tombstones.map(t=>[((t&&t.kind)||'object')+':'+String(t&&t.id),t]));
+  tombByKey.forEach((t,key)=>{
+    const cur=stateTomb.get(key);
+    if(!cur) state.tombstones.push({id:t.id,kind:t.kind,deletedAt:t.deletedAt||nowISO()});
+    else if((cur.deletedAt||'')<t.deletedAt) cur.deletedAt=t.deletedAt;
+  });
+  if(state.tombstones.length>TOMBSTONE_LIMIT) state.tombstones=sanitizeTombstones(state.tombstones);
   const siteItem=diff.items.some(it=>it.scope==='scene'&&it.sceneKind==='site');
   if(siteItem&&state.site) state.site.updatedAt=nowISO();
   state.meta.updatedAt=nowISO();

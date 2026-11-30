@@ -34,6 +34,7 @@ let spaceDown = false;
 let saveTimer = null;
 let dpr = 1;
 let coverageResult = null;   /* 视场覆盖率分析结果（含逐区域栅格），供画布叠加层与报告弹窗；对象/底图变更后清空 */
+let doriRingsVisible = false;   /* DORI 四环叠加开关（运行时，不写 settings/工程/撤销栈；默认关闭不影响导出） */
 /* CORE-P2-19：清空结果与离屏缓存走同一入口，避免只置 null 导致栅格 canvas 常驻 */
 function clearCoverageResult(){
   coverageResult=null;

@@ -29,6 +29,7 @@ $('settingsBtn').onclick=async()=>{
       <label>${esc(T('precisionSetting'))}</label><input id="setPrecision" type="number" min="0" max="6" step="1" value="${state.settings.precision}">
       <label>${esc(T('languageLabel'))}</label><select id="setLang"><option value="zh" ${state.settings.lang!=='en'?'selected':''}>中文</option><option value="en" ${state.settings.lang==='en'?'selected':''}>English</option></select>
       <label>${esc(T('pluginSessionOnly'))}</label><div id="pluginPanel">${pluginPanelHTML()}</div>
+      <label>${esc(L('相机目录'))}</label><div id="cameraCatalogPanel">${cameraCatalogPanelHTML()}</div>
       <label>${esc(T('ghostLayer'))}</label><div class="hint-text" id="ghostPanel">
         <input type="file" id="ghostFile" accept="image/*,application/pdf" style="display:none">
         <button type="button" id="ghostPick">${esc(T('ghostPick'))}</button>
@@ -71,6 +72,7 @@ $('settingsBtn').onclick=async()=>{
     }}
   ]);
   bindPluginPanel();
+  bindCameraCatalogPanel();
   /* G-2：幽灵参考层控件——即时生效，不进入 settings/工程/撤销栈 */
   $('ghostPick').onclick=()=>$('ghostFile').click();
   $('ghostFile').onchange=async e=>{

@@ -52,7 +52,8 @@ function imageWorldFrame(bg){
  * 圆/椭圆按精确主轴成像（正交共轭直径优先，否则 SVD）；平行四边形按映射后的两条边向量
  * 重算 w/h/skew/angle；扇形仅在正向相似变换下精确，其余情况按面积保真降级并标记。
  * 对象与场地共用本段数学，各自只做「参数结构 ↔ 规范形状」适配。 */
-/** 2×2 线性部分摘要：s1≥s2 奇异值、最大奇异方向 axisDeg、极分解旋转角 rotationDeg、是否相似 */
+/** 2×2 线性部分摘要：s1≥s2 奇异值、最大奇异方向 axisDeg、极分解旋转角 rotationDeg、是否相似；
+ *  det<0（含反射）时另给 mirrorDeg —— 极分解 A=R·P 中反射轴的角度。 */
 function affineLinearSummary(M){
   const a=M[0],b=M[1],d=M[3],e=M[4];
   const E11=a*a+b*b, E22=d*d+e*e, E12=a*d+b*e;
@@ -60,8 +61,26 @@ function affineLinearSummary(M){
   const l1=(tr+disc)/2, l2=(tr-disc)/2;
   const s1=Math.sqrt(Math.max(0,l1)), s2=Math.sqrt(Math.max(0,l2));
   const axis=Math.abs(E12)>1e-12*Math.max(1,E11,E22)?Math.atan2(l1-E11,E12):(E11>=E22?0:Math.PI/2);
-  return {s1,s2,det:a*e-b*d,axisDeg:normalizeAngle(axis*180/Math.PI),
-    rotationDeg:Math.atan2(d-b,a+e)*180/Math.PI,
+  const det=a*e-b*d;
+  let mirrorDeg=null;
+  if(det<0){
+    /* 反射轴：A=R·P（P=√(AᵀA) 对称正定，R 为正交反射）。
+       由 AᵀA 的特征分解求 P⁻¹ 首列，再取 R 首列方向 2φ=atan2(R21,R11)。
+       纯相似反射时退化为 2φ=atan2(b,a)，与 R=[[cos2φ,sin2φ],[sin2φ,-cos2φ]] 一致。 */
+    const G11=a*a+d*d, G22=b*b+e*e, G12=a*b+d*e;
+    const tr2=G11+G22, dif2=G11-G22, dc2=Math.sqrt(Math.max(0,dif2*dif2+4*G12*G12));
+    const m1=(tr2+dc2)/2, m2=(tr2-dc2)/2;
+    const t1=Math.sqrt(Math.max(0,m1)), t2=Math.sqrt(Math.max(0,m2));
+    if(t1>1e-18&&t2>1e-18){
+      const th=Math.abs(G12)>1e-12*Math.max(1,G11,G22)?Math.atan2(m1-G11,G12):(G11>=G22?0:Math.PI/2);
+      const co=Math.cos(th), si=Math.sin(th);
+      const c1x=co*co/t1+si*si/t2, c1y=co*si/t1-si*co/t2;
+      const r11=a*c1x+b*c1y, r21=d*c1x+e*c1y;
+      mirrorDeg=normalizeAngle(Math.atan2(r21,r11)*90/Math.PI);
+    }
+  }
+  return {s1,s2,det,axisDeg:normalizeAngle(axis*180/Math.PI),
+    rotationDeg:Math.atan2(d-b,a+e)*180/Math.PI,mirrorDeg,
     isSimilarity:Math.abs(s1-s2)<=1e-9*Math.max(s1,s2,1e-9)};
 }
 /** 圆/椭圆（中心在原点、角度 angleDeg）经线性部分 A 的精确像：返回半轴与朝向 */
@@ -102,23 +121,27 @@ function affineShapeTransform(M,shape,opts){
     return {type:ELL,cx:c[0],cy:c[1],rx:im.rx,ry:im.ry,angle:im.angle,degraded:null};
   }
   if(type===ARC){
-    /* 圆弧随仿射：圆心精确映射，半径按相似缩放（非相似取 sqrt|det| 近似），起止角整体加旋转量；
+    /* 圆弧随仿射：圆心精确映射，半径按相似缩放（非相似取 sqrt|det| 近似）；
+       det>0 起止角整体加旋转量；det<0（镜像）按反射轴 φ 映射 a0'=2φ−a1，并保持原张角，
        张角原样保留（不逐角归一，避免 350°→370° 跨 0° 被折成 290°） */
     const c=mapP([Number(sh.cx)||0,Number(sh.cy)||0]), r0=positiveNum(sh.r,50);
-    const exact=lin.isSimilarity&&lin.det>0;
-    const rr=exact?r0*lin.s1:r0*Math.sqrt(Math.abs(lin.det));
+    const sim=lin.isSimilarity;
+    const rr=sim?r0*lin.s1:r0*Math.sqrt(Math.abs(lin.det));
     const sweep=(Number(sh.a1)||0)-(Number(sh.a0)||0);
-    const a0=normalizeAngle((Number(sh.a0)||0)+lin.rotationDeg);
-    return {type:ARC,cx:c[0],cy:c[1],r:Math.max(.05,rr),a0,a1:a0+sweep,degraded:exact?null:'arc-affine'};
+    const a0=lin.det<0?normalizeAngle(2*lin.mirrorDeg-(Number(sh.a1)||0))
+                      :normalizeAngle((Number(sh.a0)||0)+lin.rotationDeg);
+    return {type:ARC,cx:c[0],cy:c[1],r:Math.max(.05,rr),a0,a1:a0+sweep,degraded:sim?null:'arc-affine'};
   }
   if(type===SEC){
     const c=mapP([Number(sh.cx)||0,Number(sh.cy)||0]), r0=positiveNum(sh.r,50);
-    const exact=lin.isSimilarity&&lin.det>0;
-    const rr=exact?r0*lin.s1:r0*Math.sqrt(Math.abs(lin.det));
+    const sim=lin.isSimilarity;
+    const rr=sim?r0*lin.s1:r0*Math.sqrt(Math.abs(lin.det));
+    const a0r=Number(sh.a0)||0, a1r=Number(sh.a1)||0;
+    /* det<0：反射换成 a0'=2φ−a1、a1'=2φ−a0，保持逆时针张角不变 */
     return {type:SEC,cx:c[0],cy:c[1],r:Math.max(.05,rr),
-      a0:normalizeAngle((Number(sh.a0)||0)+lin.rotationDeg),
-      a1:normalizeAngle((Number(sh.a1)||0)+lin.rotationDeg),
-      degraded:exact?null:'sector-affine'};
+      a0:normalizeAngle(lin.det<0?2*lin.mirrorDeg-a1r:a0r+lin.rotationDeg),
+      a1:normalizeAngle(lin.det<0?2*lin.mirrorDeg-a0r:a1r+lin.rotationDeg),
+      degraded:sim?null:'sector-affine'};
   }
   if(type==='polygon') return {type:'polygon',
     points:(Array.isArray(sh.points)?sh.points:[]).map(p=>mapP([Number(p&&p[0])||0,Number(p&&p[1])||0])),degraded:null};
@@ -153,8 +176,12 @@ function affineShapeTransform(M,shape,opts){
  * 矩形保留旋转外接矩形近似（切变无法用旋转矩形表示）；out.degraded 收集降级项。
  */
 function migrateObjectsByAffine(objects,M,out){
+  const lin=affineLinearSummary(M);
   const theta=Math.atan2(M[3],M[0])*180/Math.PI;
   const sx=Math.hypot(M[0],M[3]);
+  /* X-10：det<0 时“只加旋转量”会把对象朝向留在原处；镜像按 2φ−θ 映射（点位图标/无形状矩形） */
+  const mirrorAng=ang=>lin.det<0&&lin.mirrorDeg!==null
+    ?normalizeAngle(2*lin.mirrorDeg-ang):normalizeAngle(ang+theta);
   const mapP=p=>affApply(M,p);
   const mapVec=v=>[M[0]*v[0]+M[1]*v[1], M[3]*v[0]+M[4]*v[1]];
   const note=(o,r)=>{ if(r&&r.degraded&&out) (out.degraded=out.degraded||[]).push({id:o.id,code:r.degraded}); };
@@ -164,7 +191,7 @@ function migrateObjectsByAffine(objects,M,out){
     if(Number.isFinite(Number(o.x))&&Number.isFinite(Number(o.y))){
       const q=mapP([o.x,o.y]); o.x=q[0]; o.y=q[1];
     }
-    o.angle=normalizeAngle(origAng+theta);
+    o.angle=mirrorAng(origAng);
     if(o.kind==='point'){
       o.phys=Math.max(0,(Number(o.phys)||0)*sx);
     }else if(o.kind==='text'){
@@ -174,8 +201,11 @@ function migrateObjectsByAffine(objects,M,out){
         const rad=origAng*Math.PI/180;
         const ex=mapVec([Math.cos(rad),Math.sin(rad)]);
         const ey=mapVec([-Math.sin(rad),Math.cos(rad)]);
+        const h0=Number(o.height)||0;
+        /* det<0 时映射后的 V 落在 U 的负侧（cross(U,V)=w·h·det(M)）：换基点到对角，保持同一矩形覆盖 */
+        if(lin.det<0){ o.x+=h0*ey[0]; o.y+=h0*ey[1]; }
         o.width=Math.max(.05,(Number(o.width)||0)*Math.hypot(ex[0],ex[1]));
-        o.height=Math.max(.05,(Number(o.height)||0)*Math.hypot(ey[0],ey[1]));
+        o.height=Math.max(.05,h0*Math.hypot(ey[0],ey[1]));
         o.angle=normalizeAngle(Math.atan2(ex[1],ex[0])*180/Math.PI);
       }else if(o.shape.type===CIR||o.shape.type===ELL){
         const r=affineShapeTransform(M,{type:o.shape.type,cx:ox,cy:oy,angle:origAng,

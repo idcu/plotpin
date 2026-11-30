@@ -57,10 +57,12 @@ async function openSnapshotManager(pid,pname){
        ${esc(limitText)}</p>`,
     [{text:L('关闭'),click:closeModal}]);
   $('snapGen').onclick=async()=>{
+    if(!guardWrite(L('生成快照'))) return;
     const v=await showPrompt({title:L('生成版本快照'),label:L('版本备注（可留空）'),value:''});
     if(v===null) return;
     try{
       const meta=await createSnapshot({projectId:pid,label:v});
+      if(!meta) return;
       toast(L('快照已生成：{n} 个对象 · {size} · {ms}ms',{n:meta.objectCount,size:snapSizeText(meta.bytes),ms:meta.elapsedMs}),'success');
       await openSnapshotManager(pid,meta.projectName||pname);
     }catch(e){ toast(L('生成快照失败：{msg}',{msg:e.message}),'error'); }
@@ -78,6 +80,7 @@ async function openSnapshotManager(pid,pname){
       const meta=metas.find(x=>x.snapshotId===sid);
       try{
         if(op==='del'){
+          if(!guardWrite(L('删除快照'))) return;
           const ok=await showConfirm(L('删除快照「{name}」？只删除该版本记录，不影响当前工程与其它快照。',{name:snapLabel(meta)}));
           if(!ok) return;
           await deleteSnapshot(pid,sid);

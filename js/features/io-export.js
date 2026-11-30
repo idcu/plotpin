@@ -448,11 +448,13 @@ function renderToDataURL(scale=2){
   return c.toDataURL('image/png');
 }
 function exportPNG(){
+  if(!deliveryGuard()) return;
   const a=document.createElement('a'); a.download=safeName()+'.png'; a.href=renderToDataURL(2);
   document.body.appendChild(a); a.click(); a.remove();
   toast('PNG 已导出','success');
 }
 function exportSVG(){
+  if(!deliveryGuard()) return;
   downloadBlob(new Blob([buildSceneSvg()],{type:'image/svg+xml;charset=utf-8'}),safeName()+'.svg');
   toast('SVG 已导出','success');
 }
@@ -812,6 +814,7 @@ function dxfEntitiesForExport(opt){
   return {entities,layers:layerDefs,report};
 }
 function exportDXF(opt){
+  if(!deliveryGuard()) return;
   const {entities,layers,report}=dxfEntitiesForExport(opt);
   if(!entities.length) return toast('当前没有可导出的对象','warn');
   downloadBlob(new Blob([ensureVendor('Dxf').buildDxf(entities,layers)],{type:'image/vnd.dxf;charset=utf-8'}),safeName()+'.dxf');
@@ -1081,20 +1084,62 @@ async function vectorPage(floorName,pageNo,pageTotal){
   return {body,images:imgs,texts:pageTexts};
 }
 const b64b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function exportPDFVectorNow(){
+/** T-14 片4：提案封面数据（纯函数，跨楼层汇总；只统计 exportScope 'draw' 的对象，与图纸页同源） */
+function proposalCoverData(){
+  syncActiveFloor();
+  let count=0,points=0,rects=0,len=0,area=0;
+  for(const f of state.floors||[]) for(const o of (f.objects||[])){
+    if(!exportScope(o,'draw')) continue;
+    count++;
+    if(o.kind==='point') points++; else if(o.kind==='rect') rects++;
+    len+=objectLength(o); area+=objectArea(o);
+  }
+  return {name:state.meta.name||'',site:siteDescription(),time:new Date().toLocaleString(),
+    count,points,rects,len,area};
+}
+/** 提案封面页：842×595 pt，150 dpi 视觉层 + 不可见文字层（坐标直接落在 pt，a:'l' 基线）。
+ *  不勾选「附加提案封面页」时本函数不会被调用，默认导出路径与旧版逐字节一致。 */
+async function renderProposalPage(pageTotal){
+  const V=window.PdfVec, W=1754, H=1240, k=W/842;
+  const c=document.createElement('canvas'); c.width=W; c.height=H;
+  const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,W,H);
+  const cap=[], put=(t,x,y,s)=>cap.push({t:String(t),x,y,s,a:'l',b:1});
+  const line=(t,x,y,pt,bold,color)=>{
+    g.font=(bold?'bold ':'')+Math.round(pt*k)+'px Microsoft YaHei,Arial';
+    g.fillStyle=color||'#111827'; g.textBaseline='alphabetic';
+    g.fillText(String(t),x*k,y*k); put(t,x,y,pt);
+  };
+  const d=proposalCoverData();
+  g.fillStyle='#0f172a'; g.fillRect(0,0,12*k,H);
+  line(L('CCTV 覆盖设计提案'),54,120,34,true);
+  line(d.name,54,176,22,true,'#1e3a8a');
+  line(d.site,54,212,12,false,'#475569');
+  line(L('生成时间：')+d.time,54,268,12,false,'#475569');
+  line(`${L('对象总数：')}${d.count} ｜ ${L('点设备：')}${d.points} ｜ ${L('区域：')}${d.rects}`,54,330,14);
+  line(`${L('标注总长：')}${fmt(d.len)} m ｜ ${L('区域总面积：')}${fmt(d.area)} ㎡`,54,360,14);
+  g.strokeStyle='#cbd5e1'; g.lineWidth=k; g.beginPath(); g.moveTo(54*k,404*k); g.lineTo(788*k,404*k); g.stroke();
+  line(L('本提案由 PlotPin 离线生成；DORI 与覆盖率为距离示意，非合规审图。'),54,440,12,false,'#b45309');
+  line(L('提案封面')+' · 1 / '+pageTotal,54,548,11,false,'#64748b');
+  return {body:V.image('Im0',0,0,842,595),
+    images:[{w:W,h:H,jpeg:await canvasToJpegBase64(c,.92)}],texts:cap,w:842,h:595};
+}
+async function exportPDFVectorNow(opt){
   if(!deliveryGuard()) return;
   try{
-    const V=window.PdfVec, fs=floorSummaries(), plan=pdfPagePlan(), total=plan[0]?plan[0].total:1, pages=[];
+    /* 提案封面为显式选项：off=0 时页序/页码/入参与旧版完全一致（默认导出逐字节不变） */
+    const cover=!!(opt&&opt.proposal), off=cover?1:0;
+    const V=window.PdfVec, fs=floorSummaries(), plan=pdfPagePlan(), total=(plan[0]?plan[0].total:1)+off, pages=[];
     const one=async(name,id)=>{
       const dr=plan.find(p=>p.kind==='drawing'&&(id===undefined||p.floorId===id));
-      pages.push(await vectorPage(name,dr&&dr.pageNo,total));
-      for(const p of await renderPdfListPages(name,plan.filter(x=>x.kind==='list'&&(id===undefined||x.floorId===id)).map(x=>x.pageNo),total,{texts:true}))
+      pages.push(await vectorPage(name,dr&&dr.pageNo?dr.pageNo+off:undefined,total));
+      for(const p of await renderPdfListPages(name,plan.filter(x=>x.kind==='list'&&(id===undefined||x.floorId===id)).map(x=>x.pageNo+off),total,{texts:true}))
         /* 清单页画布是 1240×1748（纵向），MediaBox 必须逐页跟图走，否则整页图被拉伸到 842×595；
            文字层与图纸页同一套 Type3 + ToUnicode，坐标已由渲染侧翻成页面 pt（左对齐 + 基线落位） */
         pages.push({body:V.image('Im0',0,0,p.width,p.height),images:[{w:p.width,h:p.height,jpeg:b64b(p.b64)}],w:p.width,h:p.height,texts:p.texts});
     };
     if(fs.rows.length<=1) await one(null,undefined);
     else for(const row of fs.rows) await withFloor(row.id,()=>one(row.name,row.id));
+    if(cover) pages.unshift(await renderProposalPage(total));
     /* report 由写入器回填：文字层字符数/字体数与容量不足时的降级原因（不得静默） */
     const report={};
     const buf=V.docPages(842,595,pages,{report});
@@ -1114,11 +1159,16 @@ function exportPDFVector(){
     ?'<p><b>'+esc(L('当前环境不支持压缩流，只能退回整页位图（无文字层）。'))+'</b></p>'
     :'<p class="hint-text">'+esc(L('本选项输出：底图为位图、对象为矢量、文字带不可见文字层；含图纸页与清单页，两页都带文字层。'))
       +'<br>'+esc(L('文字层不受清晰度档位影响。'))+'</p>';
+  /* T-14 片4：提案封面是显式选项；不勾选时不进 renderProposalPage，默认导出与旧版一致 */
+  const coverHTML=plan.fallback?'':'<p><label><input type="checkbox" id="proposalCoverChk"> '+esc(L('附加提案封面页'))+'</label></p>';
   openModal(L('导出 PDF（矢量）'),
     '<p><b>'+esc(L('文字可选中·可搜索（视觉仍为位图，放大会发虚）。'))+'</b></p>'
-    +'<p>'+esc(L('文字清晰度：{v}',{v:tier}))+'</p>'+tail,
+    +'<p>'+esc(L('文字清晰度：{v}',{v:tier}))+'</p>'+tail+coverHTML,
     [{text:L('取消'),click:closeModal},
-     {text:L('导出'),class:'primary',click:()=>{closeModal();runExport(()=>plan.fallback?exportPDF():exportPDFVectorNow());}}]);
+     {text:L('导出'),class:'primary',click:()=>{
+       const el=$('proposalCoverChk'), cover=!!(el&&el.checked);
+       closeModal();runExport(()=>plan.fallback?exportPDF():exportPDFVectorNow({proposal:cover}));
+     }}]);
 }
 async function exportPDF(){
   if(!deliveryGuard()) return;
@@ -1178,17 +1228,18 @@ function reportFloorSummaryTableHtml(fs){
 function reportObjects(){ return state.objects.filter(o=>exportScope(o,'table')); }
 /** 单层图纸页（标题含楼层名） */
 function reportFloorPageHtml(name,img){
+  const objs=reportObjects();
   const counts={point:0,rect:0,line:0,text:0,dimension:0};
-  state.objects.forEach(o=>{ counts[o.kind]=(counts[o.kind]||0)+1; });
-  const area=state.objects.reduce((s,o)=>s+objectArea(o),0);
-  const len=state.objects.reduce((s,o)=>s+objectLength(o),0);
+  objs.forEach(o=>{ counts[o.kind]=(counts[o.kind]||0)+1; });
+  const area=objs.reduce((s,o)=>s+objectArea(o),0);
+  const len=objs.reduce((s,o)=>s+objectLength(o),0);
   const issues=findIssues();
   return `<div class="report-page" style="padding:24px;color:#111;font-family:'Microsoft YaHei',Arial,sans-serif">
       <h1 style="margin:0 0 8px">${esc(state.meta.name)} - ${esc(name)}</h1>
       <div style="color:#555;margin-bottom:14px">${esc(L('生成时间：'))}${new Date().toLocaleString()} ｜ ${esc(siteDescription())}</div>
       <img src="${img}" style="width:100%;max-height:58vh;object-fit:contain;border:1px solid #ccc">
       <h2>${esc(L('统计摘要'))}</h2>
-      <p>${esc(L('对象总数：'))}${state.objects.length} ｜ ${esc(L('点设备：'))}${counts.point} ｜ ${esc(L('区域：'))}${counts.rect} ｜ ${esc(L('折线：'))}${counts.line}</p>
+      <p>${esc(L('对象总数：'))}${objs.length} ｜ ${esc(L('点设备：'))}${counts.point} ｜ ${esc(L('区域：'))}${counts.rect} ｜ ${esc(L('折线：'))}${counts.line}</p>
       <p>${esc(L('标注总长：'))}${fmt(len)} m ｜ ${esc(L('区域总面积：'))}${fmt(area)} ㎡</p>
       <p>${esc(L('几何检查：'))}v${STATS_ISSUE_VERSION} ${issues.length?issues.length+' '+L('项提示'):L('未发现明显问题')}</p>
       ${issues.map(x=>`<div>• ${esc(x)}</div>`).join('')}
@@ -1196,9 +1247,28 @@ function reportFloorPageHtml(name,img){
 }
 $('printBtn').onclick=async()=>{
   if(window.__printingReport) return;
+  /* T-08a：打印报告也是交付物；「仅导出已交付」下零交付必须中止，而不是生成空报告 */
+  if(!deliveryGuard()) return;
   window.__printingReport=true;
   try{
     const fs=floorSummaries();
+    /* T-08c：报告摘要必须与清单同口径（exportScope → reportObjects），否则同页数字与行数不一致 */
+    const srows=[];
+    for(const row of fs.rows){
+      await withFloor(row.id, ()=>{
+        const objs=reportObjects();
+        const c={point:0,rect:0,line:0,text:0,dimension:0};
+        let len=0, area=0;
+        objs.forEach(o=>{ c[o.kind]=(c[o.kind]||0)+1; len+=objectLength(o); area+=objectArea(o); });
+        srows.push({id:row.id,name:row.name,active:row.active,count:objs.length,counts:c,len,area});
+      });
+    }
+    const sfs={rows:srows,total:{
+      count:srows.reduce((s,r)=>s+r.count,0),
+      counts:['point','rect','line','text','dimension'].reduce((m,k)=>(m[k]=srows.reduce((s,r)=>s+r.counts[k],0),m),{}),
+      len:srows.reduce((s,r)=>s+r.len,0),
+      area:srows.reduce((s,r)=>s+r.area,0)
+    }};
     if(fs.rows.length<=1){
       const rows=objectRows(reportObjects()), issues=findIssues(), img=renderToDataURL(1.5);
       $('report').innerHTML=`
@@ -1207,7 +1277,7 @@ $('printBtn').onclick=async()=>{
           <div style="color:#555;margin-bottom:14px">${esc(L('生成时间：'))}${new Date().toLocaleString()} ｜ ${esc(siteDescription())}</div>
           <img src="${img}" style="width:100%;max-height:58vh;object-fit:contain;border:1px solid #ccc">
           <h2>${esc(L('统计摘要'))}</h2>
-          <p>${esc(L('对象总数：'))}${state.objects.length} ｜ ${esc(L('点设备：'))}${state.objects.filter(o=>o.kind==='point').length} ｜ ${esc(L('区域：'))}${state.objects.filter(o=>o.kind==='rect').length} ｜ ${esc(L('折线：'))}${state.objects.filter(o=>o.kind==='line').length}</p>
+          <p>${esc(L('对象总数：'))}${sfs.total.count} ｜ ${esc(L('点设备：'))}${sfs.total.counts.point} ｜ ${esc(L('区域：'))}${sfs.total.counts.rect} ｜ ${esc(L('折线：'))}${sfs.total.counts.line}</p>
           <p>${esc(L('几何检查：'))}v${STATS_ISSUE_VERSION} ${issues.length?issues.length+' '+L('项提示'):L('未发现明显问题')}</p>
           ${issues.map(x=>`<div>• ${esc(x)}</div>`).join('')}
         </div>
@@ -1218,10 +1288,10 @@ $('printBtn').onclick=async()=>{
           <h1 style="margin:0 0 8px">${esc(state.meta.name)} - ${esc(L('图纸标注报告'))}</h1>
           <div style="color:#555;margin-bottom:14px">${esc(L('生成时间：'))}${new Date().toLocaleString()} ｜ ${fs.rows.length} ${esc(L('层'))}</div>
           <h2>${esc(L('统计摘要（全部楼层）'))}</h2>
-          <p>${esc(L('对象总数：'))}${fs.total.count} ｜ ${esc(L('点设备：'))}${fs.total.counts.point} ｜ ${esc(L('区域：'))}${fs.total.counts.rect} ｜ ${esc(L('折线：'))}${fs.total.counts.line}</p>
-          <p>${esc(L('标注总长：'))}${fmt(fs.total.len)} m ｜ ${esc(L('区域总面积：'))}${fmt(fs.total.area)} ㎡</p>
+          <p>${esc(L('对象总数：'))}${sfs.total.count} ｜ ${esc(L('点设备：'))}${sfs.total.counts.point} ｜ ${esc(L('区域：'))}${sfs.total.counts.rect} ｜ ${esc(L('折线：'))}${sfs.total.counts.line}</p>
+          <p>${esc(L('标注总长：'))}${fmt(sfs.total.len)} m ｜ ${esc(L('区域总面积：'))}${fmt(sfs.total.area)} ㎡</p>
           <h2>${esc(L('楼层汇总'))}</h2>
-          ${reportFloorSummaryTableHtml(fs)}
+          ${reportFloorSummaryTableHtml(sfs)}
           <p style="color:#666">${esc(L('每层图纸与对象清单见后；几何检查按层列出。'))}</p>
         </div>`];
       for(const row of fs.rows){

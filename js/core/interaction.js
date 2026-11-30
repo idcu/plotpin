@@ -945,6 +945,25 @@ canvas.addEventListener('click',e=>{
   if(now-lastCanvasHandledAt>700 && now-lastCanvasPointerUpAt>700) dispatchSyntheticPointer('pointerdown',e);
 });
 
+/** T-02：圆/圆弧落点提交。独立成函数，便于自测在 commitChange 调用时刻检查列表与快照。 */
+function finishCircleDraft(d){
+  const ps=d.points, ce=ps[0], r=dist(ce,ps[1]||d.current||ce);
+  if(!(r>=.05)){ toast(L('半径过小'),'warn'); return null; }
+  pushHistory();
+  let o=null, label=L('已添加圆弧');
+  if(d.mode==='circle'){
+    o=baseObject('rect','rect.area',{x:ce[0],y:ce[1],shape:{type:CIR,r},width:0,height:0,style:{fillAlpha:0}});
+    label=L('已添加圆');
+  }else{
+    const a0=Math.atan2(ps[1][1]-ce[1],ps[1][0]-ce[0])*180/Math.PI;
+    const a1=ps[2]?Math.atan2(ps[2][1]-ce[1],ps[2][0]-ce[0])*180/Math.PI:a0+90;
+    o=baseObject('arc','arc.builtin',{x:ce[0],y:ce[1],shape:{type:ARC,r,a0,a1}});
+  }
+  /* T-A/T-02：先入列再提交，提交时刻的持久化/广播快照必须已包含新对象。 */
+  state.objects.push(o); selectedIds.clear(); selectedIds.add(o.id);
+  commitChange(label); switchTab('props');
+  return o;
+}
 function finishDraft(){
   if(currentTool==='affine'){ finishAffine(); return; }
   if(currentTool==='calibrate'){ finishCalibration(); return; }
@@ -1020,20 +1039,7 @@ function finishDraft(){
       commitChange(L('已添加三点圆弧'));
       draft=null; requestRender(); return;
     }
-    const ps=draft.points, ce=ps[0], r=dist(ce,ps[1]||draft.current||ce);
-    if(!(r>=.05)){ toast(L('半径过小'),'warn'); return; }
-    pushHistory();
-    let o;
-    if(draft.mode==='circle'){
-      o=baseObject('rect','rect.area',{x:ce[0],y:ce[1],shape:{type:CIR,r},width:0,height:0,style:{fillAlpha:0}});
-      commitChange(L('已添加圆'));
-    }else{
-      const a0=Math.atan2(ps[1][1]-ce[1],ps[1][0]-ce[0])*180/Math.PI;
-      const a1=ps[2]?Math.atan2(ps[2][1]-ce[1],ps[2][0]-ce[0])*180/Math.PI:a0+90;
-      o=baseObject('arc','arc.builtin',{x:ce[0],y:ce[1],shape:{type:ARC,r,a0,a1}});
-      commitChange(L('已添加圆弧'));
-    }
-    state.objects.push(o); selectedIds.clear(); selectedIds.add(o.id); switchTab('props');
+    if(!finishCircleDraft(draft)) return;
   }else if(draft.kind==='dimension'){
     const ps=draft.points;
     const okCount=(draft.subtype==='distance'&&ps.length>=2)
@@ -1266,10 +1272,12 @@ async function finishAffine(){
   /* M = 新(像素→世界) ∘ 旧(世界→像素)：把既有对象/场地从旧世界坐标搬到新世界坐标，
      底图直接落新 transform（B-12 统一入口，避免只迁移对象导致场地/底图错位） */
   const M=affMul([tNew.a,tNew.b,tNew.c,tNew.d,tNew.e,tNew.f], affInv([tOld.a,tOld.b,tOld.c,tOld.d,tOld.e,tOld.f]));
-  applyWorldTransform(M,{bgTransform:tNew});
-  bg.calibrated=true;
-  affinePairs=[]; fitView();
+  const res=applyWorldTransform(M,{bgTransform:tNew});
+  bg.calibrated=true; affinePairs=[]; fitView();
   commitChange('已完成仿射校准');
+  /* X-10：非等比/斜切变换下圆弧、扇形只能近似，必须显式提示，不能让用户以为朝向精确 */
+  if(res&&res.degraded&&res.degraded.length)
+    callHook('ui.toast',L('部分圆弧/扇形在非等比变换下按近似方向映射（{n} 个），已标记降级，请核对朝向',{n:res.degraded.length}),'warn');
   setTool('select');
 }
 
@@ -1670,7 +1678,7 @@ function flushBeforeUnload(){
        旧实现每次隐藏都 structuredClone 整个工程（10k 对象约 6.3MB / 64ms）。 */
     const pending=!!saveTimer||!!saveRetryTimer||saveInFlight>0;
     const block=saveBlockState();
-    if(!pending&&block==='') return false;
+    if(!pending&&block==='ok') return false;
     clearTimeout(saveTimer); saveTimer=null;
     clearTimeout(saveRetryTimer); saveRetryTimer=null;
     const snapshot=persistableState();
@@ -1688,8 +1696,18 @@ function flushBeforeUnload(){
        本地兜底草稿，加载择优（R-04）会让它压过工程库里更旧但完整的工程记录。 */
     if(!pending) return false;
     writeLocalDraft(snapshot);
-    /* H-02：卸载同样写 current + proj:<pid>，否则同会话再从工程库打开会读到旧副本 */
-    idbPutCurrentAndProject(snapshot,snapshot.meta&&snapshot.meta.projectId||'').catch(()=>{});
+    /* H-02 + T-B：卸载写走同一串行链并复用新鲜度守卫；旧实现裸写 current/proj，
+       可能被在途旧保存覆盖，且写失败被 catch 静默吞掉。 */
+    const seq=++saveSeq;
+    const task=saveChain.then(()=>idbPutCurrentAndProjectGuarded(snapshot,snapshot.meta&&snapshot.meta.projectId||''));
+    saveChain=task.catch(()=>{});
+    task.then(write=>{
+      if(write&&write.stale){ staleWrite=true; return; }
+      lastSavedSeq=Math.max(lastSavedSeq,seq);
+    }).catch(e=>{
+      saveHealth.state='degraded';
+      saveHealth.errorCode=classifySaveError(e);
+    });
     return true;
   }catch(e){ return false; }
 }

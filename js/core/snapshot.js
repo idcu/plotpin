@@ -108,6 +108,8 @@ async function pruneSnapshots(pid){
  * @returns {Promise<object>} 快照摘要（含 bytes / elapsedMs）
  */
 async function createSnapshot(opts={}){
+  /* T-C：只读是写入闸门，快照生成会写索引并淘汰最旧快照，不能绕过。 */
+  if(!guardWrite(L('生成快照'))) return null;
   const pid=opts.projectId||state.meta.projectId;
   if(!pid) throw new Error('请先把当前图纸另存到工程库，再生成版本快照');
   if(opts.projectId&&state.meta.projectId!==opts.projectId) throw new Error('只能为当前打开的工程生成快照');
@@ -130,6 +132,8 @@ async function createSnapshot(opts={}){
 }
 /** 删除单个快照（只删 `snap:` 键，不动工程主记录） */
 async function deleteSnapshot(pid,sid){
+  /* T-C：删除快照不可撤销，只读态必须拒绝。 */
+  if(!guardWrite(L('删除快照'))) return false;
   await idbDeleteKey(snapshotKey(pid,sid));
   const metas=(await snapshotIndexLoad(pid)).filter(m=>m&&m.snapshotId!==sid);
   await snapshotIndexSave(pid,metas);
