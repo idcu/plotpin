@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "at": "2026-11-30T13:49:52.764Z",
+      "head": "6d5bc448400f691df31139c050f5a1c4caa9c71b",
+      "reason": "初始化 vendor 摘要哈希链账本（G-05）",
+      "modules": {
+        "packages/core/assets": "sha256:38261462ab3c73c89e722d5549cc6bbfe2ad4a43470da5ae03eb80d3cece09a3",
+        "packages/core/geometry": "sha256:146b90dd3ba49a1f8b6f860857033a4b8914f7bcb63c7d569d0fded59e4ca870",
+        "packages/format/dsv": "sha256:cb51268dc858efc1d68ec843784d16550dccf7f41c76503b50389600a98c93d9",
+        "packages/format/dxf": "sha256:2ebb02579d4d757ddf007419bda30315f9d46f8fe761bc880227c76890cc17a1",
+        "packages/format/pdf": "sha256:d69da4bb3380a90fa273be1707c84727ab7e1363bf102a171aea7f4046b28bc7",
+        "packages/format/pdf-image": "sha256:146e1d1d10fb532efd091129403acf2ec846dcc1142559d86cb3ea0f5757cf63",
+        "packages/format/qr": "sha256:b332e61424c3bbb24a57f03720039cb82d863874e14a8d271f4c405dd6581c65",
+        "packages/format/xlsx-read": "sha256:e579b5e24bd203ff7747593342657f795ebf7a506a52d19cd823757044430cb4",
+        "packages/format/xml-lite": "sha256:c0f475865558e576ce6cfdf7c29c3a9da71fc246b2c57b9cc956909b87b986cd",
+        "packages/format/zip": "sha256:e31147d934ce14d1ff6e8ec352ad3124fffe0ffee94d6d77944287bfcfbb437a"
+      },
+      "hash": "5685666b58e3c6e876fc5d8999cd299aff5d48c475b829eb5c7ddc52821245a8"
+    }
+  ]
+}
