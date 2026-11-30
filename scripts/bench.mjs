@@ -18,19 +18,17 @@
  *   直接全量帧    ≤ 60ms（导出/打印路径）
  *   heapUsed      ≤ 64MB
  *   覆盖率分析    ≤ 300ms
- *   布点优化      ≤ 3.83 × 同轮校准探针（相对判据，见下）
- *   布点优化兜底  ≤ 4000ms（绝对值，防探针异常时静默放过）
- *   校准探针守卫  calibMs ≥ 50ms 且 calibSink === 64（否则判红「探针失效/被改写」）
+ *   布点优化      ≤ 1500ms（同轮校准比值为观测项，尚未参与判据）
  *   规则检查      ≤ 500ms（2000 对象 / 30 类型阈值）
  *   视口裁剪      ≥ 60%
  * 任一阻断项超出 → 退出码 1，并打印实测值 / 阈值 / 超出比例。
  *
  * 2026-11-14：阈值数值不变，改为「3 轮独立进程取各指标最小值」再判定，以压掉单轮抖动。
- * 2026-12-01：布点优化改「相对判据」。原绝对阈值 1500ms 在托管 runner 上随机命中不同机型
- *   而翻红（同源码实测 1292.0–1682.8 ms，快机余量仅 ~13%），改为
- *   `布点优化 ÷ 同轮校准探针 ≤ 3.83`（R_REF 3.06 × 1.25），并保留 4000ms 绝对兜底。
- *   判据来历与跨机型证据：docs/plans/bench-relative-gate-2026-12-01.md、docs/known-issues.md §4.3。
- * CI=true 时禁止 --no-gate / PERF_NO_GATE（不允许 CI 关闸）。
+ * 2026-12-01：布点优化**曾**改「相对判据」（≤ 3.83 × 同轮校准探针），当天即因 CI 反例回滚：
+ *   同源码本机 Node 26 比值 3.05–3.17、CI Node 20 / EPYC 9V45 为 3.837（超出 0.2% 判红），
+ *   说明比值还带「V8 版本 + 宿主」双因素偏移。现判据仍是 1500ms，探针保留为观测项，
+ *   待探针时长自适应 + 按 Node 大版本分建 R_REF + CI 收够 ≥3 次实测后再切。
+ *   CI=true 时禁止 --no-gate / PERF_NO_GATE（不允许 CI 关闸）。
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -54,12 +52,18 @@ const PAIRS = 3;
    阈值来历：本机（i5-11400 / Node 26）五次池化中位数 3.005–3.165（极差 5.3%，均值 3.06）；
    留 25% 余量覆盖同机噪声（5.3%）+ 跨机型残差（代理估计 ≤16%）+ 宽松带。
    灵敏度：1.2× 拖慢落告警带，1.4× 拖慢必红（详见 docs/plans/bench-relative-gate-2026-12-01.md）。 */
-const R_REF = 3.06;            // 基准机（i5-11400 / Node 26）五次池化中位数的均值
-const R_LIM = 3.83;            // R_REF × 1.25，判红线
-const R_WARN = 3.37;           // R_REF × 1.10，仅告警
-const OPT_FLOOR_MS = 4000;     // 绝对兜底：防校准探针自身异常（比值失真）时静默放过
-const CALIB_MIN_MS = 50;       // 探针守卫：校准耗时下限
-const CALIB_SINK_EXPECT = 64;  // 探针守卫：PAIRS=3 时 calibSink 的确定性校验值（改 PAIRS 必须同步改这里）
+/* ---- 布点优化的同轮校准相对判据（观测中，判据暂未切换）----
+   绝对耗时判据（≤1500 ms）在托管 runner 上受宿主机机型影响：同一份源码实测 1292.0–1682.8 ms
+   （EPYC 9V74 / EPYC 7763 / Xeon 8370C，见 docs/known-issues.md §4.3），快机余量仅 ~13%，
+   宿主机慢 15% 就翻红。计划改用「布点优化 ÷ 同轮校准探针」的比值把宿主快慢约掉。
+   2026-12-01 首次切换（R_LIM=3.83）在 CI 上被判红：同源码本机 Node 26 比值 3.05–3.17，
+   CI Node 20 / EPYC 9V45 为 3.837（超出 0.2%），证明比值还存在「V8 版本 + 宿主」双因素偏移。
+   故**判据已回滚为 1500 ms**，比值先只观测：先修探针时长自适应，再按 Node 大版本分别建 R_REF，
+   收够 ≥3 次 CI 实测后才定 R_LIM。设计见 docs/plans/bench-relative-gate-2026-12-01.md。 */
+const R_REF = 3.06;            // 本机（i5-11400 / Node 26）五次池化中位数的均值，仅作观测参考
+const R_WARN = 3.37;           // 观测参考线（R_REF × 1.10），超过只告警
+const CALIB_MIN_MS = 50;       // 探针异常判据：校准耗时下限（只告警）
+const CALIB_SINK_EXPECT = 64;  // 探针校验位：PAIRS=3 时 calibSink 的确定性期望值（改 PAIRS 必须同步改这里）
 
 /* 父进程只负责「编排 3 轮 + 取最小值 + 判定」；真正测量在 BENCH_CHILD=1 的子进程里。 */
 if (process.env.BENCH_CHILD !== '1') runParent();
@@ -506,8 +510,7 @@ function gateList(out) {
     { name: '直接全量帧', value: out.directMs, limit: 60, op: '≤', unit: 'ms' },
     { name: 'heapUsed', value: out.heapUsedMB, limit: 64, op: '≤', unit: 'MB' },
     { name: '覆盖率分析', value: out.coverageMs, limit: 300, op: '≤', unit: 'ms' },
-    { name: '布点优化/校准比(14×14×12 ÷ 探针)', value: out.optimizerCalibMedian, limit: R_LIM, op: '≤', unit: '' },
-    { name: '布点优化兜底(绝对值)', value: out.optimizerMs, limit: OPT_FLOOR_MS, op: '≤', unit: 'ms' },
+    { name: '布点优化(默认14×14×12)', value: out.optimizerMs, limit: 1500, op: '≤', unit: 'ms' },
     { name: '大场地覆盖率分析', value: out.coverageBigMs, limit: 300, op: '≤', unit: 'ms' },
     { name: '覆盖率缩放差异', value: out.coverageZoomSpreadPp, limit: 1, op: '≤', unit: 'pp' },
     { name: '规则检查(2000对象/30类型)', value: out.ruleCheckMs, limit: 500, op: '≤', unit: 'ms' },
@@ -532,8 +535,8 @@ function printHuman(out, rounds) {
   console.log(`  视口裁剪：放大 6 倍时绘制 ${out.drawnObjects} / 2000 个对象（裁剪 ${(out.culledRatio * 100).toFixed(1)}%）`);
   console.log(`  默认视图绘制对象：${out.baseDrawn} / 2000`);
   console.log(`  覆盖率分析：1000×1000m + 30 摄像头 ${out.coverageMs} ms（覆盖率 ${out.coverageRatio}%，目标 < 300ms）`);
-  console.log(`  布点优化：默认 14×14 网格 × 12 角度 ${out.optimizerMs} ms（建议 ${out.optimizerSuggestions} 台，覆盖率 ${out.optimizerBeforeRatio}% → ${out.optimizerAfterRatio}%；兜底 ≤ ${OPT_FLOOR_MS}ms）`);
-  console.log(`  同轮校准比（布点优化 ÷ 校准探针）：中位数 ${out.optimizerCalibMedian}（${out.optimizerCalibMin}~${out.optimizerCalibMax}，极差 ${out.optimizerCalibSpreadPct}%；calib 最小 ${out.calibMsMin} ms）——判据 ≤ ${R_LIM}，告警线 ${R_WARN}`);
+  console.log(`  布点优化：默认 14×14 网格 × 12 角度 ${out.optimizerMs} ms（建议 ${out.optimizerSuggestions} 台，覆盖率 ${out.optimizerBeforeRatio}% → ${out.optimizerAfterRatio}%，目标 < 1500ms）`);
+  console.log(`  同轮校准比（布点优化 ÷ 校准探针）：中位数 ${out.optimizerCalibMedian}（${out.optimizerCalibMin}~${out.optimizerCalibMax}，极差 ${out.optimizerCalibSpreadPct}%；calib 最小 ${out.calibMsMin} ms）——仅观测，未参与判据`);
   console.log(`  大场地覆盖率：5000×5000m + 30 摄像头 ${out.coverageBigMs} ms（${out.coverageBigCells} 格，覆盖率 ${out.coverageBigRatio}%，目标 < 300ms）`);
   console.log(`  缩放无关性：zoom 0.25/1/4/16 覆盖率 ${out.coverageZoomRatios.join(' / ')}%，差异 ${out.coverageZoomSpreadPp} 个百分点（目标 ≤ 1）`);
   console.log(`  规则检查：2000 对象 / ${out.ruleTypeCount} 类型阈值 ${out.ruleCheckMs} ms（候选对 ${out.rulePairs} / 理论 ${out.ruleTheoretical}，${(out.rulePairRatio * 100).toFixed(2)}%，违规 ${out.ruleViolations} 条，目标 ≤ 500ms）`);
@@ -598,18 +601,17 @@ function runParent() {
   if (noGate) process.exit(0);
   const failed = [];
   if (!out.svgRejectContains64KB) failed.push('❌ SVG 超限样本未被 64 KB 上限拒绝（安全边界失效）');
-  /* 探针守卫：校准读数是比值判据的分母，被 JIT 折叠或计算量被改写时必须判红，
-     否则比值会失真成「看起来很快」而静默放过。 */
+  /* 校准探针目前**只观测、不判红**（判据已回滚为绝对阈值 1500 ms）：
+     探针异常只打告警，因为它的读数还没定出跨环境可信的 R_REF。
+     等 CI 上收够 ≥3 次实测、把 Node 20 / Node 26 的基准分别定下来后再切判据。 */
   if (!(out.calibMsMin >= CALIB_MIN_MS)) {
-    failed.push(`❌ 校准探针失效：calibMs ${out.calibMsMin} ms < 下限 ${CALIB_MIN_MS} ms（比值判据不可信）`);
+    console.warn(`⚠️  校准探针异常：calibMs ${out.calibMsMin} ms < 预期下限 ${CALIB_MIN_MS} ms（仅观测，不阻断）`);
   }
   if (out.calibSink !== CALIB_SINK_EXPECT) {
-    failed.push(`❌ 校准探针被改写：calibSink ${out.calibSink} ≠ 期望 ${CALIB_SINK_EXPECT}（探针计算量被改动，应同步更新常量）`);
+    console.warn(`⚠️  校准探针校验位变化：calibSink ${out.calibSink} ≠ ${CALIB_SINK_EXPECT}（仅观测，不阻断）`);
   }
-  if (!Number.isFinite(out.optimizerCalibMedian)) {
-    failed.push('❌ 同轮校准比缺失（探针未运行）');
-  } else if (out.optimizerCalibMedian > R_WARN && out.optimizerCalibMedian <= R_LIM) {
-    console.warn(`⚠️  布点优化/校准比告警：${out.optimizerCalibMedian} > ${R_WARN}（判红线 ${R_LIM}，仅告警不阻断）`);
+  if (Number.isFinite(out.optimizerCalibMedian) && out.optimizerCalibMedian > R_WARN) {
+    console.warn(`⚠️  布点优化/校准比 ${out.optimizerCalibMedian} > 观测参考线 ${R_WARN}（仅观测，不阻断）`);
   }
   for (const g of gateList(out)) {
     const bad = g.op === '≤' ? g.value > g.limit : g.value < g.limit;
