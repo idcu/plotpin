@@ -36,6 +36,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const SELF = fileURLToPath(import.meta.url);
 const ROUNDS = 3;
+/* 每轮的「优化 × 校准」交错配对数：与既有 optimizerMs 的采样次数保持一致（3 次取最小），
+   这样现行绝对判据的输入样本数不变，只用新增的校准读数算比值（3 轮 × 3 对 = 9 对取中位数） */
+const PAIRS = 3;
 
 /* 父进程只负责「编排 3 轮 + 取最小值 + 判定」；真正测量在 BENCH_CHILD=1 的子进程里。 */
 if (process.env.BENCH_CHILD !== '1') runParent();
@@ -126,6 +129,36 @@ const now = () => performance.now();
 /* 预热 */
 api.invalidateStatic(); api.drawScene(ctxStub, api.state.viewport, W, H, { interactive: true, markerScale: 1 });
 
+/* ---- 同轮校准探针（第 1 步：只测量，不参与任何判据）----
+   固定计算量 + 固定内存布局 + 零分配，指令组合与布点优化同源（TypedArray 读写 +
+   整数/浮点标量运算 + 二维索引运算），用来把「宿主机快慢」从「代码变慢」里分离：
+   ratio = 布点优化耗时 ÷ 校准耗时，跨机型应基本恒定。
+   注意：本探针目前**不进门禁**，只打印读数供推导阈值；切换判据是第 2 步的事。 */
+const CALIB_N = 140;          // 行
+const CALIB_M = 140;          // 列
+const CALIB_PASS = 5500;      // 圈数：目标 ~300 ms（2000 圈实测 ~110 ms，线性放大压低计时噪声）
+let calibSink = 0;
+function calibWork() {
+  const w = CALIB_M + 1;
+  const I = new Uint32Array(w * (CALIB_N + 1));
+  const G = new Uint8Array(CALIB_N * CALIB_M);
+  let sum = 0;
+  for (let pass = 0; pass < CALIB_PASS; pass++) {
+    for (let j = 0; j < CALIB_N; j++) {
+      let row = 0;
+      const base = j * w, next = (j + 1) * w;
+      for (let i = 0; i < CALIB_M; i++) {
+        const v = ((i * 7 + j * 13 + pass * 29) & 31) < 16 ? 1 : 0;
+        row += v;
+        I[next + i + 1] = I[base + i + 1] + row;
+        G[j * CALIB_M + i] = v;
+      }
+    }
+    for (let k = 0; k < G.length; k += 7) sum += I[k] & 1023;
+  }
+  return sum;
+}
+
 function timeSamples(n, fn) {
   const arr = new Float64Array(n);
   for (let i = 0; i < n; i++) { const t0 = now(); fn(i); arr[i] = now() - t0; }
@@ -179,18 +212,45 @@ out.coverageMs = +(now() - tCov).toFixed(1);
 out.coverageRatio = +(cov.ratio * 100).toFixed(1);
 
 /* 5a) 布点优化（D1）：默认 14×14 网格 × 12 角度 × 最多 5 台；取 3 次最小值，防止单次抖动。 */
+/* 负控钩子（仅测量用，默认关闭）：BENCH_SLOW_OPT=k 让「布点优化路径」多花 (k-1) 份校准工作，
+   用来验证「同轮校准相对判据」能抓出人为拖慢——它不改产物代码，也不影响判据是否生效。 */
 {
+  const slow = Math.max(1, Number(process.env.BENCH_SLOW_OPT) || 1);
   const times = [];
+  const ctimes = [];
+  const ratios = [];
   let last = null;
-  for (let i = 0; i < 3; i++) {
+  /* 负控用的空转：按毫秒烧 CPU，用来把「布点优化路径」等比拖慢 */
+  const spin = (ms) => { const t = now(); while (now() - t < ms) calibSink = (calibSink + 1) & 1023; };
+  /* 拖慢基准取「未受干扰的一次真实耗时」，不能拿上一轮已被拉长的耗时当基准，否则会指数放大 */
+  let slowBase = 0;
+  if (slow > 1) {
+    const t = now();
+    api.optimizeCameraPlacement(api.state);
+    slowBase = now() - t;
+  }
+  /* 交错采样：每次量完布点优化，立刻量一次校准探针（同一热稳态、同一进程），
+     optimizerMs 仍是「多次取最小」，现行绝对判据的输入口径不变；校准与比值只作观测。 */
+  for (let i = 0; i < PAIRS; i++) {
     const t0 = now();
     last = api.optimizeCameraPlacement(api.state);
-    times.push(now() - t0);
+    if (slow > 1) spin((slow - 1) * slowBase);
+    const opt = now() - t0;
+    times.push(opt);
+    const t1 = now();
+    calibSink = (calibSink + calibWork()) & 1023;
+    const cal = now() - t1;
+    ctimes.push(cal);
+    if (opt > 0 && cal > 0) ratios.push(opt / cal);
   }
   out.optimizerMs = +Math.min(...times).toFixed(1);
   out.optimizerSuggestions = last.suggestions.length;
   out.optimizerBeforeRatio = +(last.beforeRatio * 100).toFixed(1);
   out.optimizerAfterRatio = +(last.afterRatio * 100).toFixed(1);
+  /* 5a-2) 同轮校准读数（只观测，不进 gateList）：比值中位数在父进程跨轮统一算 */
+  out.calibMs = +Math.min(...ctimes).toFixed(1);
+  out.calibSink = calibSink;
+  out.optimizerCalibRatios = ratios.map(v => +v.toFixed(3));
 }
 
 /* 5b) 大场地：5000×5000m + 30 摄像头，固定目标格数（B-09 验收口径） */
@@ -449,6 +509,7 @@ function printHuman(out, rounds) {
   console.log(`  默认视图绘制对象：${out.baseDrawn} / 2000`);
   console.log(`  覆盖率分析：1000×1000m + 30 摄像头 ${out.coverageMs} ms（覆盖率 ${out.coverageRatio}%，目标 < 300ms）`);
   console.log(`  布点优化：默认 14×14 网格 × 12 角度 ${out.optimizerMs} ms（建议 ${out.optimizerSuggestions} 台，覆盖率 ${out.optimizerBeforeRatio}% → ${out.optimizerAfterRatio}%，目标 < 1500ms）`);
+  console.log(`  同轮校准比（布点优化 ÷ 校准探针）：中位数 ${out.optimizerCalibRatio}（${out.optimizerCalibMin}~${out.optimizerCalibMax}，极差 ${out.optimizerCalibSpreadPct}%；calib 最小 ${out.calibMsMin} ms）——仅观测，未参与判据`);
   console.log(`  大场地覆盖率：5000×5000m + 30 摄像头 ${out.coverageBigMs} ms（${out.coverageBigCells} 格，覆盖率 ${out.coverageBigRatio}%，目标 < 300ms）`);
   console.log(`  缩放无关性：zoom 0.25/1/4/16 覆盖率 ${out.coverageZoomRatios.join(' / ')}%，差异 ${out.coverageZoomSpreadPp} 个百分点（目标 ≤ 1）`);
   console.log(`  规则检查：2000 对象 / ${out.ruleTypeCount} 类型阈值 ${out.ruleCheckMs} ms（候选对 ${out.rulePairs} / 理论 ${out.ruleTheoretical}，${(out.rulePairRatio * 100).toFixed(2)}%，违规 ${out.ruleViolations} 条，目标 ≤ 500ms）`);
@@ -492,6 +553,21 @@ function runParent() {
   out.cpu = hostInfo();
   out.rounds = rounds;
   out.adopted = 'min';
+  /* 同轮校准比（第 1 步：只测量，不参与判据）。
+     每轮内部是「优化 ×PAIRS 与校准 ×PAIRS 交错采样」；父进程把 3 轮的所有配对比值
+     汇总成一个池子（PAIRS×3 个），取中位数作为观测值，同时给出最小/最大与极差，
+     便于判断「同机稳定性」；跨机型可比性要看同一提交在不同宿主上的中位数是否重合。 */
+  const pooled = rounds.flatMap(r => r.optimizerCalibRatios || []).filter(Number.isFinite).sort((a, b) => a - b);
+  if (pooled.length) {
+    const mid = pooled.length >> 1;
+    out.optimizerCalibMedian = +((pooled.length % 2 ? pooled[mid] : (pooled[mid - 1] + pooled[mid]) / 2)).toFixed(3);
+    out.optimizerCalibMin = pooled[0];
+    out.optimizerCalibMax = pooled[pooled.length - 1];
+    out.optimizerCalibSpreadPct = +(((pooled[pooled.length - 1] / pooled[0]) - 1) * 100).toFixed(1);
+    out.optimizerCalibRatio = out.optimizerCalibMedian;
+  }
+  out.calibMsMin = +Math.min(...rounds.map(r => r.calibMs)).toFixed(1);
+  out.optimizerCalibRatios = rounds.map(r => (r.optimizerCalibRatios || []).map(v => +v.toFixed(3)));
 
   if (wantJson) console.log(JSON.stringify(out));
   else printHuman(out, rounds);
