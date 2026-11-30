@@ -6,6 +6,10 @@
  *   node scripts/build.mjs --check    CI 校验：从源重建 → 与 scripts/dist-manifest.json 比对
  *                                     （SHA256 / 字节数 / 体积上限），dist/ 存在时逐字节比对
  *
+ * 两条路径都先过 `lib/bundle-guard.mjs` 的结构哨兵（G-06）：产物形状、适配层保留名、
+ * 诊断码字面量、脚本体/源脚本体比例、与上次登记的字节数漂移。任一为假即退出 1，
+ * 且**不写 dist/**。有意大幅缩减产物时用 `--allow-size-drop` 显式放行（缩水 >20% 才需要）。
+ *
  * --check 不做「只打印」：产物哈希与登记值不一致、体积超限、构建不确定（两次构建哈希不同）
  * 任一发生即退出码 1。改动 js/css/index.html 后必须运行一次 `node scripts/build.mjs`
  * 刷新登记值，否则 CI 会红——这是「发行产物可从源复现」的判据，不是提示。
@@ -17,11 +21,13 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { buildStandalone } from './pack-core.mjs';
 import { MAX_BYTES, GZIP_MAX_BYTES, budgetStatus } from './lib/budget.mjs';
+import { guardBundle } from './lib/bundle-guard.mjs';
 import { readJson } from './lib/fs-utils.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const checkOnly = process.argv.includes('--check');
+const allowSizeDrop = process.argv.includes('--allow-size-drop');
 const FILE = 'plotpin-standalone.html';
 const manifestPath = join(root, 'scripts', 'dist-manifest.json');
 
@@ -34,6 +40,23 @@ const kb = (bytes / 1024).toFixed(1);
 const gzipBytes = gzipSync(Buffer.from(bundled, 'utf8')).length;
 const gzipKb = (gzipBytes / 1024).toFixed(1);
 const budget = budgetStatus({ bytes, gzipBytes });
+
+/* G-06 结构哨兵：产物文本的结构断言（形状/全局面/诊断码/体积比例），构建与 --check 都执行。
+   上次登记的字节数用于「缩水/漂移」判据，因此必须在写新清单之前读。 */
+let previousManifest = null;
+if (existsSync(manifestPath)) {
+  try { previousManifest = readJson(manifestPath); } catch (_) { previousManifest = null; }
+}
+const guard = guardBundle({ html, readSource, bundled, previousManifest, allowSizeDrop });
+guard.warnings.forEach(w => console.log(`  ! ${w}`));
+if (guard.errors.length) {
+  console.error('❌ 结构哨兵未通过（产物不写入 dist/）：');
+  guard.errors.forEach(e => console.error('  - ' + e));
+  process.exit(1);
+}
+const guardNote = `${guard.stats.modules} 段入口脚本 / ${guard.stats.keeps} 个适配层保留名 / `
+  + `${guard.stats.bundleScriptBytes} B 脚本体（比例 ${guard.stats.ratio}）`;
+
 
 if (!checkOnly) {
   const dist = join(root, 'dist');
@@ -50,6 +73,7 @@ if (!checkOnly) {
   console.log(`   体积余量：${budget.margin} B / gzip 余量：${budget.gzipMargin} B`);
   budget.warnings.forEach(w => console.log(`   ! ${w}`));
   console.log(`   SHA256: ${sha}`);
+  console.log(`   结构哨兵：${guardNote}`);
   console.log(`   已刷新 scripts/dist-manifest.json（--check 以此为准）`);
   console.log('   双击该文件即可离线使用；校验和见 dist/SHA256SUMS.txt');
 } else {
@@ -146,5 +170,6 @@ if (!checkOnly) {
   }
   console.log(`✅ 单文件打包校验通过：${kb} KB（上限 ${(MAX_BYTES / 1024).toFixed(0)} KB，余量 ${budget.margin} B；`
     + `gzip ${gzipKb} KB，余量 ${budget.gzipMargin} B），无外部引用，`
-    + `SHA256 ${sha} 与 scripts/dist-manifest.json 登记值一致；二次构建确定性一致`);
+    + `SHA256 ${sha} 与 scripts/dist-manifest.json 登记值一致；二次构建确定性一致；`
+    + `结构哨兵 ${guardNote}`);
 }
