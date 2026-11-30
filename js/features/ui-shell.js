@@ -411,6 +411,25 @@ function showSaveFailureBanner(code){
   bar.querySelector('span').textContent=SAVE_FAIL_TEXT[code]||SAVE_FAIL_TEXT.io;
   bar.dataset.code=code;
 }
+/** D-10 离线缓存不完整常驻横幅：预缓存失败时不许静默降级成「没网就用不了」。
+    degraded（首次安装、无旧版本可留）说清后果；否则说明旧版本仍在服务。 */
+function showPrecacheIncompleteBanner(info){
+  let bar=$('precacheBanner');
+  if(!bar){
+    bar=document.createElement('div');
+    bar.id='precacheBanner'; bar.className='load-banner warn';
+    bar.innerHTML='<span></span><button id="precacheAckBtn"></button>';
+    document.body.insertBefore(bar,document.body.firstChild);
+    $('precacheAckBtn').textContent=L('知道了');
+    $('precacheAckBtn').addEventListener('click',()=>{ bar.remove(); });
+  }
+  const n=(info&&info.failed)||0, total=(info&&info.total)||0;
+  bar.querySelector('span').textContent=info&&info.degraded
+    ? L('离线缓存不完整（失败 {n}/{total} 项）：离线时可能打不开，请联网后刷新页面',{n,total})
+    : L('预缓存失败 {n} 项，已保留旧版本',{n});
+  bar.dataset.degraded=info&&info.degraded?'1':'0';
+}
+registerHook('ui.precacheIncomplete',showPrecacheIncompleteBanner);
 function showFirstRunGuide(){
   let chosen=false;
   const body=`<div style="line-height:1.8">

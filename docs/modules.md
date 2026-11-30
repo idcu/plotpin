@@ -3,7 +3,7 @@
 > **读者**：要定位、修改或替换某个文件的开发者。
 > **回答**：每个文件负责什么、对外暴露什么、依赖谁、被谁调用、必须守住什么、哪里容易踩坑。
 > **不回答**：设计取舍见 [ARCHITECTURE](ARCHITECTURE.md)，数据与持久化见 [DATA-MODEL](DATA-MODEL.md)，功能边界见 [features](features.md)，取数见 [facts](facts.md)。
-> **口径**：代码基线 `dcdf8a3`，核对日期 2026-11-30。规模：`js/**` 38 个文件 / 20,865 行（common 9 / core 14 / features 15）；浏览器加载 51 个 classic script（10 vendor + 3 本地包 + 38 项目，`js/core/app.js` 最后）；`scripts/` **20 个 `.mjs`** + `lib/` **4 个 `.mjs`** + **3 个数据文件**（`dist-manifest.json` / `ngm-vendor-digest.json` / `sw-inputs.sha256`）；`tests/` **77 个文件**（其中 53 个 `.spec.mjs`、8 个 perf）；`docs/` **18 篇**；`contracts/` 4 个 JSON；`ngm.local` 3 个本地包。
+> **口径**：代码基线 `dcdf8a3`，核对日期 2026-11-30。规模：`js/**` 38 个文件 / 20,865 行（common 9 / core 14 / features 15）；浏览器加载 52 个 classic script（39 项目 + 10 vendor + 3 本地包，`js/core/app.js` 最后）；`scripts/` **20 个 `.mjs`** + `lib/` **5 个 `.mjs`** + **4 个数据文件**（`dist-manifest.json` / `ngm-vendor-digest.json` / `ngm-vendor-digest-history.json` / `sw-inputs.sha256`）；`tests/` **79 个文件**（其中 54 个 `.spec.mjs`、8 个 perf）；`docs/` **18 篇**；`contracts/` 4 个 JSON；`ngm.local` 3 个本地包。
 > **模块系统**：除插件与 `ngm.local` 本地包外没有模块系统，脚本按 `index.html` 顺序拼接，顶层 `function/const/let` 都是全局符号；下表的「接口」即这些全局符号。
 > **耦合基线**（`contracts/coupling.json`，`check.mjs` 严格相等核对）：`core → features` 21 条 / 91 次；`common → core` 3 条 / 3 次；软调用 13 条。钩子：**8 个必需**（`REQUIRED_HOOKS`）、13 个提供方 id、13 个被调钩子、**44 处调用**。
 > **状态基准**：2026-11-30 工作树，未提交；`build.mjs --check` 仍红；未跑 e2e。表内「工作树已实现（未提交）」只表示代码已改，未提交也未验证。
@@ -138,11 +138,11 @@
 | `ngm-vendor-digest.json` | vendor 逐文件 sha256 清单 | `check-ngm.mjs` 读写 | `npm run check:ngm` |
 | `sw-inputs.sha256` | SW 预缓存输入的指纹与 `version=340` | `check-sw.mjs --update` 写入 | `check-sw.mjs` |
 
-## tests（78 个）
+## tests（79 个）
 
-`tests/` 共 **78 个文件**、10,873 行 `.mjs`（`.mjs` 65 个）：53 个 e2e spec + 9 个 perf + 3 个 e2e 支撑 + 2 个夹具 + 11 个 golden。`node scripts/e2e.mjs` 当前只校验 Chromium 二进制；**2026-11-30 本轮未运行 e2e/bench/perf**（只读文档任务），最近一次全量为 2026-11-28。
+`tests/` 共 **79 个文件**、`.mjs` **66 个**：54 个 e2e spec + 8 个 perf + 3 个 e2e 支撑 + 2 个夹具 + 11 个 golden。`node scripts/e2e.mjs` 当前只校验 Chromium 二进制；**2026-11-30 全量实跑：224 通过 + 1 跳过（5.4m）**。
 
-### e2e 用例（53 个 spec）
+### e2e 用例（54 个 spec）
 
 | 文件 | 覆盖场景 |
 |---|---|
@@ -207,7 +207,7 @@
 - golden 11：`fixed-pages.pdf`、`legacy-symbols.svg`、`plain-scene.svg`、`plain-scene.dxf`、`plain-scene.csv`、`plain-scene.tsv`、`plain-scene.xlsx`、`plain-scene.png.meta.json`、`symbol-scene.svg`、`symbol-scene.dxf`、`blindspots.geojson`。
 - 性能 8：`perf/browser-baseline.perf.mjs`、`perf/f1-save.perf.mjs`、`perf/f2-render.perf.mjs`、`perf/f4-scale.perf.mjs`、`perf/fixture.mjs`、`perf/p2-perf.perf.mjs`、`perf/p2-render.perf.mjs`、`perf/speed.perf.mjs`。
 
-> golden 只应随**有意的行为变更**更新；更新必须在同一批改动说明差异原因，禁止为了让用例变绿重写基线。53 + 25 = 78。
+> golden 只应随**有意的行为变更**更新；更新必须在同一批改动说明差异原因，禁止为了让用例变绿重写基线。54 + 25 = 79。
 
 ## 新增模块的登记规则
 

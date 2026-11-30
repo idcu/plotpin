@@ -35,14 +35,27 @@
   if(caps.sw){
     try{
       const reg=await navigator.serviceWorker.register('sw.js');
-      /* 安装结果由 SW 用 STATUS 回答：failed>0 表示新缓存不完整、旧版本仍在服务 */
+      /* D-10：预缓存不完整必须让用户看见，不能静默变成「没网就用不了」。
+         PRECACHE_INCOMPLETE 由 SW 在 install 阶段主动推来（首次安装时尚无 controller，也要收）；
+         STATUS 是页面主动查询的安装结果，failed>0 时同样落到常驻横幅。
+         只有「已有旧版在控制本页」时才提示「新版本可用」——首次安装没有旧版。 */
       navigator.serviceWorker.addEventListener('message',ev=>{
         const d=ev.data;
-        if(!d||d.type!=='STATUS'||!navigator.serviceWorker.controller) return;
-        toast(d.failed>0
-          ? L('预缓存失败 {n} 项，已保留旧版本',{n:d.failed})
-          : L('新版本可用：刷新页面后生效'),'warn');
+        if(!d) return;
+        if(d.type==='PRECACHE_INCOMPLETE'){
+          callHook('ui.precacheIncomplete',{failed:d.failed,total:d.total,degraded:!!d.degraded});
+          return;
+        }
+        if(d.type!=='STATUS') return;
+        if(d.failed>0){
+          callHook('ui.precacheIncomplete',{failed:d.failed,total:d.total,degraded:!!d.degraded});
+        }else if(!d.quiet&&navigator.serviceWorker.controller){
+          toast(L('新版本可用：刷新页面后生效'),'warn');
+        }
       });
+      /* 开机自检：上次安装若预缓存不完整（SW 重启后内存计数会归零，结果存在缓存标记里），
+         这次打开也要把常驻横幅拉起来——不能只依赖安装那一刻的消息。quiet 只查失败项。 */
+      if(navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({type:'STATUS',quiet:true});
       const notify=()=>{
         /* 首次安装也会短暂出现 waiting，此时页面尚无 controller，不应提示「新版本可用」 */
         if(reg.waiting && navigator.serviceWorker.controller) reg.waiting.postMessage({type:'STATUS'});

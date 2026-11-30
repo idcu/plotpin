@@ -72,7 +72,7 @@ node scripts/serve.mjs
 | 产物 | 源码重建 867,770 B / gzip 282,807 B；余量 33,350 / 24,393 | 上限 901,120 / 307,200 |
 | **发布物一致性** | **`build.mjs --check` 绿** | 已重建：`dist/` 867,770 B / gzip 282,807 B，两次构建同哈希；`dist-manifest.json` 同步 |
 | P0/P1 修复 | 提交顺序、隐藏/卸载保存、只读边界、协作入站、尺寸归零、快照墓碑、导出/打印口径、镜像仿射、面板刷新与帧内索引已在工作树实现 | 逐条状态见 [known-issues](docs/known-issues.md)；`measureText` 缓存两次实测为负收益，未采纳 |
-| e2e / bench / perf | `npm run ci` 已绿（含 bench）；e2e 源码入口全量 221 通过 + 1 跳过；`perf-browser` 全量未运行 | 跳过项为 `collab.spec` 的 5 分钟浸泡（`COLLAB_SOAK` 门控） |
+| e2e / bench / perf | `npm run ci` 已绿（含 bench）；e2e 源码入口全量 224 通过 + 1 跳过；`perf-browser` 全量未运行 | 跳过项为 `collab.spec` 的 5 分钟浸泡（`COLLAB_SOAK` 门控） |
 
 ## 本地开发与门禁
 

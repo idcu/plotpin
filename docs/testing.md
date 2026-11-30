@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | 逻辑自测 | `scripts/selftest.mjs` | Node（真实 `js/` 源码 + canvas/DOM 桩） | **179 个分区 / 4730 条断言 / 加载 52 个脚本**（工作树读数；上一轮 4,728，增量 +2 = 布点 maxAdd=0） | 是（`check.mjs --selftest` 第 10 步） |
 | 本地包测试 | `scripts/test-local.mjs` | Node（`ngm.local/**/test/*.test.mjs`） | **3 个包 / 54 项**（core-lease 23 + core-svg-sanitize 20 + format-pdf-vector 11；不计入 selftest） | 是（独立第 3 条命令） |
-| 浏览器 e2e | `scripts/e2e.mjs` → Playwright | 真实 Chromium（headless） | **53 个 spec / 222 个用例**（**2026-11-28 实测，本轮未运行**） | 否（`npm run ci:full` 才含） |
+| 浏览器 e2e | `scripts/e2e.mjs` → Playwright | 真实 Chromium（headless） | **54 个 spec / 225 个用例**（**2026-11-30 全量实跑：224 通过 + 1 跳过，5.4m**） | 否（`npm run ci:full` 才含） |
 | 真实浏览器性能 | `scripts/perf-browser.mjs` → `tests/perf/*.mjs` | Chromium + 真实 Canvas2D（本机 SwiftShader） | **8 个文件**（含共用夹具 `fixture.mjs`） | 否（不进 CI，不进 `perf-nightly` 的有效统计） |
 | 门禁自检 | `scripts/check-gates.mjs` | 临时目录整仓副本 | 正面基线 10 条 + **25 种**人为破坏 | 是（第 12 条命令） |
 
@@ -125,11 +125,11 @@ node scripts/perf-browser.mjs --no-gate      # 只采数不判定
 | 插件 | plugin-sandbox(24)、plugin-compat(3)、plugin-manifest(3)、rule-plugin(1) |
 | 规则 | rules(3) |
 | 校准/比例/命中 | calibration-precheck(4)、scale-preset(3)、hit-lock(2) |
-| 移动端/离线/file:// | mobile(2)、sw(1)、sw-atomic(2)、file-dist(3) |
+| 移动端/离线/file:// | mobile(2)、sw(1)、sw-atomic(2)、sw-offline(3)、file-dist(3) |
 | i18n/帮助/引导 | i18n-template(1)、help-center(1)、onboarding(3) |
 | 安全/界面加固 | csp(5)、ui-hardening(5)、ghost(1)、comments(5)、curves-angles(3)、rev-compare(1) |
 
-合计 **53 个 spec / 222 个用例**（**2026-11-28 实测，本轮未运行**）。逐 spec 计数以 `playwright test --list` 为准；新增 spec 必须更新本表，只增用例不更新表格视为文档债。
+合计 **54 个 spec / 225 个用例**（**2026-11-30 全量实跑：224 通过 + 1 跳过**）。逐 spec 计数以 `playwright test --list` 为准；新增 spec 必须更新本表，只增用例不更新表格视为文档债。
 
 ### 3.4 Firefox 三态矩阵（2026-11-14，非门禁）
 

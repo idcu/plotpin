@@ -4,6 +4,47 @@
 
 > 本文件是**历史档案**：条目内数字均为该次提交时的实测值，不代表当前状态；现行事实（体积、断言数、e2e 数、门禁数等）见 [docs/facts.md](docs/facts.md)。
 
+## 2026-11-30 · 审计剩余项三片：G-05 留痕 / G-06 结构哨兵 / D-10 离线契约
+
+- **Commit Hash**：`29b6d53`（G-05）、`7ca158e`（G-06）、D-10 见同批提交
+- **核心改动**：
+  - **G-05**：`scripts/check-ngm.mjs` 的 `--update-vendor-digest` 强制 `--reason`，每次重写向新账本
+    `scripts/ngm-vendor-digest-history.json` 追加条目，`hash = sha256(prevHash + '\n' + 条目其余字段)` 形成链；
+    `--check` 校验链完整、最后一条与当前摘要清单逐项一致、`head` 是当前 HEAD 的祖先
+    （浅克隆缺对象时降级为告警）。CI（`GITHUB_ACTIONS`/`GITEE_CI`/`GITLAB_CI`/`JENKINS_URL`/`BUILDKITE`/`TF_BUILD`）禁止重写。
+  - **G-06**：新增 `scripts/lib/bundle-guard.mjs`（零第三方依赖），`build.mjs` 在写 `dist/` 之前对产物做结构断言：
+    入口脚本可读非空、恰好 1 段内联脚本、结尾 `</html>`、无 NUL/替换符/拼接痕迹、
+    `contracts/adapters.json` 的 `keeps` 在产物中仍以标识符或赋值形态存在、
+    `camera-catalog.js` 诊断码字面量源码与产物两侧都在、脚本体/源脚本体比例 `[0.40, 1.10]`、
+    与上次登记的字节数偏离 >8% 告警、缩水 >20% 判红（`--allow-size-drop` 可显式放行）。
+  - **D-10**：`sw.js` 离线契约四条——预缓存失败不 `skipWaiting` 且**主动推 `PRECACHE_INCOMPLETE`** 给窗口
+    （首次安装无旧版本可留时落盘 `degraded` 标记并再来一次），页面用常驻横幅 `#precacheBanner` 提示，
+    不许静默变成「没网就用不了」；非导航未命中返回 `Response.error()` 而不是 503 HTML；
+    网络优先只回填 `ok && type==='basic'` 进独立运行时缓存 `plotpin-v<版本>-rt`，按 80 条 LRU 淘汰
+    （写入串行化，否则并发时淘汰永不触发）；导航改 cache-first + 后台更新，离线未命中给离线页（200）。
+  - i18n：新增 `离线缓存不完整（失败 {n}/{total} 项）：离线时可能打不开，请联网后刷新页面` 入字典，未放宽任何阈值。
+- **实测**：
+  - G-05 负控：缺 `--reason` 重写退出 **1**；把账本第 1 条 `reason` 改掉后 `--check` 退出 **1** 并报「第 1 条哈希断链」；
+    `GITHUB_ACTIONS=true` 下重写退出 **1** 且账本哈希不变；恢复后退出 **0**。
+  - G-06 负控（对 `buildStandalone` 产物做变形后调用哨兵）：截断 30%、改诊断码、整名替换 `__idcuDxf`、
+    改名 `global.Dxf` 赋值、插入 NUL、插入 `undefinedundefined`、拆成 2 段脚本、缩水 26.7% 全部为红；
+    缩水 12% 仅告警；`--allow-size-drop` 后缩水 26.7% 转绿；正常构建绿。
+  - D-10 e2e（`tests/e2e/sw-offline.spec.mjs`，3 条）：首次安装预缓存 1/57 失败 → `#precacheBanner` 可见且 `degraded=1`、
+    文案含「离线缓存不完整（失败 1/57 项）」、`#precacheAckBtn` 可关闭；离线未命中 `fetch` 抛 `TypeError`（旧实现是 503 HTML）；
+    同页 `fetch('/index.html')` 离线仍 200；连拉 100 个资源后运行时缓存稳定在 **80** 条，预缓存条目数不变（58）。
+    `sw.spec`（1）+ `sw-atomic`（2）+ `sw-offline`（3）共 6 条 SW 用例全绿。
+- **产物**：`sw.js` VERSION 370→371（`check-sw --update`，57 个预缓存输入一致）；`dist/` 重建为
+  **880,449 B / gzip 286,717 B / sha256 `24a8f1e9…`**（较 G-02 的 879,220 / 286,365 净增 raw 1,229 B、gzip 352 B，
+  全部来自 D-10 的提示横幅与消息通道；G-05/G-06 为纯门禁改动，产物零字节变化）。余量 raw 20,671 B / gzip 20,483 B。
+- **验证**：`npm run ci` exit 0；selftest **4,730** 断言 / 179 分区不变（本次不新增断言）；e2e 源码入口全量
+  **224 通过 + 1 跳过（5.4m）**，跳过为 `collab.spec` 的 `COLLAB_SOAK` 5 分钟浸泡。
+- **公共抽象清单**：新增钩子 `ui.precacheIncomplete`（core 调 `callHook`，features 注册）；无新增依赖、无 schema 变更、
+  无公共 API 扩张（`global` 面与插件 API 31 键不变，`check-plugin-api` 与 `check-contracts` 全绿）。
+- **遗留风险**：G-06 哨兵不覆盖「整段模块漏接但全局名与诊断码都还在」的情形，也不覆盖语义错误
+  （局限写在 `scripts/lib/bundle-guard.mjs` 文件头；方案 A 双入口差分仍为二期）；D-10 的 cache-first 导航意味着
+  发布新版必须同时 bump `VERSION`，否则老缓存会一直服务旧 `index.html`（`check-sw` 已强制该纪律）；
+  SW 首次安装预缓存不完整时页面仍可继续用，但离线能力只剩已缓存的部分，横幅是唯一告知渠道。
+
 ## 2026-11-30 · T-10 面板与渲染性能三片（工作树，未提交）
 
 - **Commit Hash**：未提交（基线 `dcdf8a3` + 工作树）

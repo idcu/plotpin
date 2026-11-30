@@ -1146,6 +1146,8 @@ const TX_GLOSSCOV='按视场角与安装高度投影，统计可见设备覆盖�
     '待保存…':'Saving…', '已保存':'Saved', '已自动保存':'Auto-saved', '请手动导出':'Export manually',
     '新版本可用：刷新页面后生效':'New version available: refresh to update',
     '预缓存失败 {n} 项，已保留旧版本':'Precache failed for {n} item(s); keeping the old version',
+    '离线缓存不完整（失败 {n}/{total} 项）：离线时可能打不开，请联网后刷新页面':
+      'Offline cache incomplete ({n}/{total} failed): offline mode may not open; refresh while online',
     '底图读取失败，请重新导入底图':'Failed to read the base map; re-import it',
     '未载入目录':'No catalog loaded',
     '报价表已导出':'Quote table exported',
