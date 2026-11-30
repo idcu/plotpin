@@ -18,11 +18,18 @@
  *   直接全量帧    ≤ 60ms（导出/打印路径）
  *   heapUsed      ≤ 64MB
  *   覆盖率分析    ≤ 300ms
+ *   布点优化      ≤ 3.83 × 同轮校准探针（相对判据，见下）
+ *   布点优化兜底  ≤ 4000ms（绝对值，防探针异常时静默放过）
+ *   校准探针守卫  calibMs ≥ 50ms 且 calibSink === 64（否则判红「探针失效/被改写」）
  *   规则检查      ≤ 500ms（2000 对象 / 30 类型阈值）
  *   视口裁剪      ≥ 60%
  * 任一阻断项超出 → 退出码 1，并打印实测值 / 阈值 / 超出比例。
  *
  * 2026-11-14：阈值数值不变，改为「3 轮独立进程取各指标最小值」再判定，以压掉单轮抖动。
+ * 2026-12-01：布点优化改「相对判据」。原绝对阈值 1500ms 在托管 runner 上随机命中不同机型
+ *   而翻红（同源码实测 1292.0–1682.8 ms，快机余量仅 ~13%），改为
+ *   `布点优化 ÷ 同轮校准探针 ≤ 3.83`（R_REF 3.06 × 1.25），并保留 4000ms 绝对兜底。
+ *   判据来历与跨机型证据：docs/plans/bench-relative-gate-2026-12-01.md、docs/known-issues.md §4.3。
  * CI=true 时禁止 --no-gate / PERF_NO_GATE（不允许 CI 关闸）。
  */
 import { readFileSync } from 'node:fs';
@@ -37,8 +44,22 @@ const root = join(here, '..');
 const SELF = fileURLToPath(import.meta.url);
 const ROUNDS = 3;
 /* 每轮的「优化 × 校准」交错配对数：与既有 optimizerMs 的采样次数保持一致（3 次取最小），
-   这样现行绝对判据的输入样本数不变，只用新增的校准读数算比值（3 轮 × 3 对 = 9 对取中位数） */
+   这样绝对兜底的输入样本数不变，只用新增的校准读数算比值（3 轮 × 3 对 = 9 对取中位数） */
 const PAIRS = 3;
+
+/* ---- 布点优化的同轮校准相对判据（2026-12-01 切换）----
+   绝对耗时判据（≤1500 ms）在托管 runner 上受宿主机机型影响：同一份源码实测 1292.0–1682.8 ms
+   （EPYC 9V74 / EPYC 7763 / Xeon 8370C，见 docs/known-issues.md §4.3），快机余量仅 ~13%，
+   宿主机慢 15% 就翻红。改用「布点优化 ÷ 同轮校准探针」的比值，把宿主快慢约掉。
+   阈值来历：本机（i5-11400 / Node 26）五次池化中位数 3.005–3.165（极差 5.3%，均值 3.06）；
+   留 25% 余量覆盖同机噪声（5.3%）+ 跨机型残差（代理估计 ≤16%）+ 宽松带。
+   灵敏度：1.2× 拖慢落告警带，1.4× 拖慢必红（详见 docs/plans/bench-relative-gate-2026-12-01.md）。 */
+const R_REF = 3.06;            // 基准机（i5-11400 / Node 26）五次池化中位数的均值
+const R_LIM = 3.83;            // R_REF × 1.25，判红线
+const R_WARN = 3.37;           // R_REF × 1.10，仅告警
+const OPT_FLOOR_MS = 4000;     // 绝对兜底：防校准探针自身异常（比值失真）时静默放过
+const CALIB_MIN_MS = 50;       // 探针守卫：校准耗时下限
+const CALIB_SINK_EXPECT = 64;  // 探针守卫：PAIRS=3 时 calibSink 的确定性校验值（改 PAIRS 必须同步改这里）
 
 /* 父进程只负责「编排 3 轮 + 取最小值 + 判定」；真正测量在 BENCH_CHILD=1 的子进程里。 */
 if (process.env.BENCH_CHILD !== '1') runParent();
@@ -132,12 +153,13 @@ api.invalidateStatic(); api.drawScene(ctxStub, api.state.viewport, W, H, { inter
 /* ---- 同轮校准探针（第 1 步：只测量，不参与任何判据）----
    固定计算量 + 固定内存布局 + 零分配，指令组合与布点优化同源（TypedArray 读写 +
    整数/浮点标量运算 + 二维索引运算），用来把「宿主机快慢」从「代码变慢」里分离：
-   ratio = 布点优化耗时 ÷ 校准耗时，跨机型应基本恒定。
-   注意：本探针目前**不进门禁**，只打印读数供推导阈值；切换判据是第 2 步的事。 */
+   ratio = 布点优化耗时 ÷ 校准耗时，跨机型应基本恒定。**比值即现行判据**（≤ R_LIM），
+   calibSink 是「探针没被 JIT 折叠/改写」的校验位；阈值来历见文件头与设计报告。 */
 const CALIB_N = 140;          // 行
 const CALIB_M = 140;          // 列
 const CALIB_PASS = 5500;      // 圈数：目标 ~300 ms（2000 圈实测 ~110 ms，线性放大压低计时噪声）
 let calibSink = 0;
+let spinSink = 0;
 function calibWork() {
   const w = CALIB_M + 1;
   const I = new Uint32Array(w * (CALIB_N + 1));
@@ -220,8 +242,9 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
   const ctimes = [];
   const ratios = [];
   let last = null;
-  /* 负控用的空转：按毫秒烧 CPU，用来把「布点优化路径」等比拖慢 */
-  const spin = (ms) => { const t = now(); while (now() - t < ms) calibSink = (calibSink + 1) & 1023; };
+  /* 负控用的空转：按毫秒烧 CPU，用来把「布点优化路径」等比拖慢。
+     用独立 sink，避免污染校准探针的校验位（否则负控会被误报成「探针被改写」）。 */
+  const spin = (ms) => { const t = now(); while (now() - t < ms) spinSink = (spinSink + 1) & 1023; };
   /* 拖慢基准取「未受干扰的一次真实耗时」，不能拿上一轮已被拉长的耗时当基准，否则会指数放大 */
   let slowBase = 0;
   if (slow > 1) {
@@ -247,7 +270,7 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
   out.optimizerSuggestions = last.suggestions.length;
   out.optimizerBeforeRatio = +(last.beforeRatio * 100).toFixed(1);
   out.optimizerAfterRatio = +(last.afterRatio * 100).toFixed(1);
-  /* 5a-2) 同轮校准读数（只观测，不进 gateList）：比值中位数在父进程跨轮统一算 */
+  /* 5a-2) 同轮校准读数：比值中位数在父进程跨轮统一算，是本轮起生效的相对判据分子/分母 */
   out.calibMs = +Math.min(...ctimes).toFixed(1);
   out.calibSink = calibSink;
   out.optimizerCalibRatios = ratios.map(v => +v.toFixed(3));
@@ -483,7 +506,8 @@ function gateList(out) {
     { name: '直接全量帧', value: out.directMs, limit: 60, op: '≤', unit: 'ms' },
     { name: 'heapUsed', value: out.heapUsedMB, limit: 64, op: '≤', unit: 'MB' },
     { name: '覆盖率分析', value: out.coverageMs, limit: 300, op: '≤', unit: 'ms' },
-    { name: '布点优化(默认14×14×12)', value: out.optimizerMs, limit: 1500, op: '≤', unit: 'ms' },
+    { name: '布点优化/校准比(14×14×12 ÷ 探针)', value: out.optimizerCalibMedian, limit: R_LIM, op: '≤', unit: '' },
+    { name: '布点优化兜底(绝对值)', value: out.optimizerMs, limit: OPT_FLOOR_MS, op: '≤', unit: 'ms' },
     { name: '大场地覆盖率分析', value: out.coverageBigMs, limit: 300, op: '≤', unit: 'ms' },
     { name: '覆盖率缩放差异', value: out.coverageZoomSpreadPp, limit: 1, op: '≤', unit: 'pp' },
     { name: '规则检查(2000对象/30类型)', value: out.ruleCheckMs, limit: 500, op: '≤', unit: 'ms' },
@@ -508,8 +532,8 @@ function printHuman(out, rounds) {
   console.log(`  视口裁剪：放大 6 倍时绘制 ${out.drawnObjects} / 2000 个对象（裁剪 ${(out.culledRatio * 100).toFixed(1)}%）`);
   console.log(`  默认视图绘制对象：${out.baseDrawn} / 2000`);
   console.log(`  覆盖率分析：1000×1000m + 30 摄像头 ${out.coverageMs} ms（覆盖率 ${out.coverageRatio}%，目标 < 300ms）`);
-  console.log(`  布点优化：默认 14×14 网格 × 12 角度 ${out.optimizerMs} ms（建议 ${out.optimizerSuggestions} 台，覆盖率 ${out.optimizerBeforeRatio}% → ${out.optimizerAfterRatio}%，目标 < 1500ms）`);
-  console.log(`  同轮校准比（布点优化 ÷ 校准探针）：中位数 ${out.optimizerCalibRatio}（${out.optimizerCalibMin}~${out.optimizerCalibMax}，极差 ${out.optimizerCalibSpreadPct}%；calib 最小 ${out.calibMsMin} ms）——仅观测，未参与判据`);
+  console.log(`  布点优化：默认 14×14 网格 × 12 角度 ${out.optimizerMs} ms（建议 ${out.optimizerSuggestions} 台，覆盖率 ${out.optimizerBeforeRatio}% → ${out.optimizerAfterRatio}%；兜底 ≤ ${OPT_FLOOR_MS}ms）`);
+  console.log(`  同轮校准比（布点优化 ÷ 校准探针）：中位数 ${out.optimizerCalibMedian}（${out.optimizerCalibMin}~${out.optimizerCalibMax}，极差 ${out.optimizerCalibSpreadPct}%；calib 最小 ${out.calibMsMin} ms）——判据 ≤ ${R_LIM}，告警线 ${R_WARN}`);
   console.log(`  大场地覆盖率：5000×5000m + 30 摄像头 ${out.coverageBigMs} ms（${out.coverageBigCells} 格，覆盖率 ${out.coverageBigRatio}%，目标 < 300ms）`);
   console.log(`  缩放无关性：zoom 0.25/1/4/16 覆盖率 ${out.coverageZoomRatios.join(' / ')}%，差异 ${out.coverageZoomSpreadPp} 个百分点（目标 ≤ 1）`);
   console.log(`  规则检查：2000 对象 / ${out.ruleTypeCount} 类型阈值 ${out.ruleCheckMs} ms（候选对 ${out.rulePairs} / 理论 ${out.ruleTheoretical}，${(out.rulePairRatio * 100).toFixed(2)}%，违规 ${out.ruleViolations} 条，目标 ≤ 500ms）`);
@@ -553,10 +577,9 @@ function runParent() {
   out.cpu = hostInfo();
   out.rounds = rounds;
   out.adopted = 'min';
-  /* 同轮校准比（第 1 步：只测量，不参与判据）。
-     每轮内部是「优化 ×PAIRS 与校准 ×PAIRS 交错采样」；父进程把 3 轮的所有配对比值
-     汇总成一个池子（PAIRS×3 个），取中位数作为观测值，同时给出最小/最大与极差，
-     便于判断「同机稳定性」；跨机型可比性要看同一提交在不同宿主上的中位数是否重合。 */
+  /* 同轮校准比（现行判据）：每轮内部是「优化 ×PAIRS 与校准 ×PAIRS 交错采样」；
+     父进程把 3 轮的所有配对比值汇总成一个池子（PAIRS×3 个），取中位数作为判据值，
+     同时给出最小/最大与极差，便于判断「同机稳定性」；跨机型可比性要看同一提交在不同宿主上的中位数是否重合。 */
   const pooled = rounds.flatMap(r => r.optimizerCalibRatios || []).filter(Number.isFinite).sort((a, b) => a - b);
   if (pooled.length) {
     const mid = pooled.length >> 1;
@@ -575,6 +598,19 @@ function runParent() {
   if (noGate) process.exit(0);
   const failed = [];
   if (!out.svgRejectContains64KB) failed.push('❌ SVG 超限样本未被 64 KB 上限拒绝（安全边界失效）');
+  /* 探针守卫：校准读数是比值判据的分母，被 JIT 折叠或计算量被改写时必须判红，
+     否则比值会失真成「看起来很快」而静默放过。 */
+  if (!(out.calibMsMin >= CALIB_MIN_MS)) {
+    failed.push(`❌ 校准探针失效：calibMs ${out.calibMsMin} ms < 下限 ${CALIB_MIN_MS} ms（比值判据不可信）`);
+  }
+  if (out.calibSink !== CALIB_SINK_EXPECT) {
+    failed.push(`❌ 校准探针被改写：calibSink ${out.calibSink} ≠ 期望 ${CALIB_SINK_EXPECT}（探针计算量被改动，应同步更新常量）`);
+  }
+  if (!Number.isFinite(out.optimizerCalibMedian)) {
+    failed.push('❌ 同轮校准比缺失（探针未运行）');
+  } else if (out.optimizerCalibMedian > R_WARN && out.optimizerCalibMedian <= R_LIM) {
+    console.warn(`⚠️  布点优化/校准比告警：${out.optimizerCalibMedian} > ${R_WARN}（判红线 ${R_LIM}，仅告警不阻断）`);
+  }
   for (const g of gateList(out)) {
     const bad = g.op === '≤' ? g.value > g.limit : g.value < g.limit;
     if (bad) {
