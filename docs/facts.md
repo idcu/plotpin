@@ -19,7 +19,7 @@
 
 | 指标 | 2026-11-30 快照 | 取数命令 | 说明 |
 |---|---|---|---|
-| selftest 断言 | 4,720 通过 | `node scripts/badge.mjs --check`（内部实跑 selftest） | 断言数不得减少；变化后跑 `node scripts/badge.mjs` 写入 |
+| selftest 断言 | 4,728 通过 | `node scripts/badge.mjs --check`（内部实跑 selftest） | 断言数不得减少；变化后跑 `node scripts/badge.mjs` 写入 |
 | selftest 分区 | 179 个 | `node scripts/selftest.mjs --list` | 输出 180 行（含 1 行标题） |
 | 加载脚本 | 52 个（39 项目 + 10 vendor + 3 本地 ngm 包） | `node scripts/check.mjs` 输出「加载 52 个脚本」 | `js/` 下 38 个 `.js`，`ngm.local/` 下 3 个包入口 |
 | 本地包测试 | 3 个包 / 54 项断言 | `node scripts/test-local.mjs` | `@local/core-lease` 23 项 + `@local/core-svg-sanitize` 20 项 + `@local/format-pdf-vector` 11 项；不计入 selftest 断言数 |
@@ -73,7 +73,7 @@ selftest 对固定 golden 做逐字节或语义比对；PNG 使用 `.meta.json` 
 | `build.mjs --check` | 绿 | 登记值与构建一致：871,861 / 283,871 |
 | `npm run ci` 全链路 | 绿（2026-11-30 实跑，exit 0） | 含 check --selftest / build --check / 25 种门禁牙齿；e2e 全量与 perf-browser 不在 ci 内 |
 | `check.mjs`（13 步） | 绿 | 39 项目脚本 + 3 本地包语法、契约 11 项、插件 API 31 键、钩子 13/13/44/8、SW 350 |
-| `badge.mjs --check` | 绿 | 4,720 断言 / 179 分区 / 52 脚本 / 53 spec / 13 步 |
+| `badge.mjs --check` | 绿 | 4,728 断言 / 179 分区 / 52 脚本 / 53 spec / 13 步 |
 | `i18n-scan --check` | 绿 | 55.01% / 缺口 7 / UI 17 / 待接入 150 |
 | `check-discipline --strict` | 绿 | 13/13 → L4 |
 | `check-deletions` | 绿 | 1 条记录 / 269 文件 / 0 违约 |
