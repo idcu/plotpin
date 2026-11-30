@@ -39,9 +39,13 @@ const fail = (msg) => errors.push(msg);
 const warn = (msg) => warnings.push(msg);
 
 /* 承诺名比对：空白不参与语义（`global.Dxf =` 与 `global.Dxf=` 等价）；
-   仍要求完整名字连续出现，`global.DxfExtra=` 不会命中 `global.Dxf=`。 */
+   仍要求完整名字连续出现，`global.DxfExtra=` 不会命中 `global.Dxf=`。
+   G-05：注释里的名字不算保留（审计构造：仅注释写「接回旧全局名 PdfVec」），比对前先剥注释。 */
 const squash = (s) => String(s).replace(/\s+/g, '');
-const keepsName = (src, name) => squash(src).includes(squash(name));
+const stripComments = (s) => String(s)
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/(^|[^:])\/\/[^\n\r]*/g, '$1');
+const keepsName = (src, name) => squash(stripComments(src)).includes(squash(name));
 
 function readJson(relPath) {
   const abs = path.join(ROOT, relPath);
