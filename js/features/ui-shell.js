@@ -50,6 +50,8 @@ $('settingsBtn').onclick=async()=>{
       <label>${esc(T('siteBgSetting'))}</label><div class="hint-text">${esc(siteDescription())}<br>${esc(T('siteBgHint'))}</div>
     </div>`,[
     {text:T('cancel'),class:'',click:closeModal},{text:T('save'),class:'primary',click:()=>{
+      /* D-09：只读时不得先改内存/刷新 UI；guardWrite 拒绝后保持弹窗原状。 */
+      if(!guardWrite(L('设置'))) return;
       pushHistory();
       state.meta.name=$('setName').value.trim()||L('未命名图纸工程');
       state.settings.gridSize=Math.max(.01,Number($('setGrid').value)||1);

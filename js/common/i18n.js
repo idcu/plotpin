@@ -293,7 +293,7 @@ const TX_GLOSSCOV='按视场角与安装高度投影，统计可见设备覆盖�
     '已退出本地只读':'Read-only off',
     [TX_RO]:'Read-only: {what} denied (local only; peers can still edit)',
     '编辑':'Edit', '撤销':'Undo', '重做':'Redo', '拖拽':'drag', '该工具':'this tool', '属性写入':'property edit',
-    '修改属性':'Edit property', '修改节点':'Edit node', '修改标记大小':'Change marker size', '修改规则':'Edit rules',
+    '修改属性':'Edit property', '修改节点':'Edit node', '修改标记大小':'Change marker size', '修改规则':'Edit rules', '设置':'Settings',
     '合并工程':'Merge project', '回滚快照':'Restore snapshot', '调整叠放顺序':'Reorder', '导入图元':'Import symbol', '导入符号':'Import symbols',
     'XLSX 有多张非空工作表，仅导入第一张「{name}」，其余 {n} 张已忽略':'XLSX has multiple non-empty sheets; importing only "{name}", ignoring {n} others',
     '{n} 张内嵌图超过总量预算，已跳过':'{n} embedded images exceeded the total budget and were skipped',
