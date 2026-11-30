@@ -60,3 +60,18 @@ export function installScene(scale) {
   resizeCanvas();
   fitView();
 }
+
+/**
+ * 相对判据的 heap 取样对：取峰值最大的那一轮，base 与 peak 必须来自同一轮。
+ * 不能 base 取全轮最小、peak 取全轮最大——同页多轮会累积残留堆，
+ * 跨轮混用会把「第一轮基线」与「末轮峰值」相比，放大比值并造成假红。
+ */
+export function worstHeapRound(rounds) {
+  let worst = null;
+  for (const r of rounds) {
+    if (!r || !r.heap) continue;
+    if (typeof r.heap.peakMB !== 'number' || !Number.isFinite(r.heap.peakMB)) continue;
+    if (!worst || r.heap.peakMB > worst.heap.peakMB) worst = r;
+  }
+  return worst ? worst.heap : null;
+}

@@ -16,7 +16,7 @@
 import { test, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { installScene, hostSnapshot } from './fixture.mjs';
+import { installScene, hostSnapshot, worstHeapRound } from './fixture.mjs';
 
 const OUT_DIR = join(process.cwd(), 'test-results');
 const REPORT_FILE = join(OUT_DIR, 'perf-browser-baseline.json');
@@ -232,7 +232,8 @@ const REL = {
   heapPeakVsBase: 4, heapSlackMB: 32
 };
 
-/** 逐指标取多轮最小值；heap 峰值取多轮最大值（不能靠「最小值」吞掉真实峰值）。 */
+/** 逐指标取多轮最小值；heap 的 base/peak 取同一轮（峰值最大的那轮，见 worstHeapRound）。
+ *  不能 base 取最小、peak 取最大：同页多轮有堆残留，跨轮混用会放大比值并造成假红。 */
 function mergeMin(rounds) {
   const base = rounds[0];
   const min = pick => {
@@ -243,6 +244,7 @@ function mergeMin(rounds) {
     const nums = rounds.map(pick).filter(v => typeof v === 'number' && Number.isFinite(v));
     return nums.length ? Math.max(...nums) : null;
   };
+  const heap = worstHeapRound(rounds) || base.heap;
   return {
     ...base,
     frame: {
@@ -254,7 +256,7 @@ function mergeMin(rounds) {
       max: min(r => r.rebuild.max), flushP50: min(r => r.rebuild.flushP50)
     },
     heap: {
-      baseMB: min(r => r.heap.baseMB), peakMB: max(r => r.heap.peakMB),
+      baseMB: heap.baseMB, peakMB: heap.peakMB,
       afterImportMB: max(r => r.heap.afterImportMB), afterEmptyImportMB: max(r => r.heap.afterEmptyImportMB)
     },
     serializeMs: min(r => r.serializeMs),
@@ -265,7 +267,7 @@ function mergeMin(rounds) {
     staticBytesMB: min(r => r.staticBytesMB),
     pageErrors: [...new Set(rounds.flatMap(r => r.pageErrors))],
     rounds,
-    adopted: 'timing=min, heap=max'
+    adopted: 'timing=min, heap=same-round(max peak)'
   };
 }
 
