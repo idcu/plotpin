@@ -38,6 +38,12 @@ jobs:
         run: node scripts/check-sw.mjs
       - name: 语法 / 入口 / 离线引用 / 断言数 / 逻辑层自测（--selftest）
         run: node scripts/check.mjs --selftest
+      # 已知环境性抖动（判定见 docs/known-issues.md §4.3，与文件头 D2 决策一致）：
+      # 本步唯一会翻红的是 `布点优化 ≤ 1500 ms`，它量的是 vm 沙箱内纯单线程 CPU 循环，
+      # 只受宿主机单核吞吐影响。2026-12-01 实测 4 次 run：EPYC 9V74 上 1308/1315 ms（绿），
+      # EPYC 7763 上 1667 ms、Xeon 8370C 上 1563 ms（红）——2/4 红，且红的两次都在非 9V74 机型。
+      # 同机 A/B（6d5bc44 vs 0596806，各 3 次）中位数反而低 6.6%，确认非代码回归。
+      # 因此：**不放宽阈值、不改机型**；本 job 红只作参考，发布门禁以本地 `npm run ci` 为准。
       - name: 渲染基准（avg / P95 / 静态重建 / heapUsed 阈值门禁）
         run: node scripts/bench.mjs
       - name: 单文件发行包校验（源重建 ↔ dist-manifest 登记哈希）
