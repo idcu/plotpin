@@ -4,6 +4,25 @@
 
 > 本文件是**历史档案**：条目内数字均为该次提交时的实测值，不代表当前状态；现行事实（体积、断言数、e2e 数、门禁数等）见 [docs/facts.md](docs/facts.md)。
 
+## 2026-11-30 · T-10 面板与渲染性能三片（工作树，未提交）
+
+- **Commit Hash**：未提交（基线 `dcdf8a3` + 工作树）
+- **核心改动**：
+  - ① `js/features/ui-panels.js` 搜索框 `input` 由直连 `renderList` 改为 `scheduleListsRefresh`（复用同文件 400 ms 合并刷新）。
+  - ② `js/features/ui-panels.js` 清单行勾选由 `refreshUI()` 改为 `refreshSelectionUI()`（只同步属性面板 + 行高亮/勾选，不重建 tbody/图层/统计）。
+  - ③ `js/core/render.js` 新增帧级 `frameObjectIndex()`（键 = 对象数 + `zVersion`，与 `hitOrderObjects` 同一套失效规则），`lodSelectedSig` 的 n>64 分支改用它；`bumpZVersion()` 同时清该缓存。
+  - ③ 原卡的 `measureText` LRU **实现后回退**：同进程 A/B 实测缓存版更慢（见下），与 2026-11-15 证伪结论一致，故不采纳。
+- **实测**（`node scripts/perf-browser.mjs tests/perf/t10-probe.perf.mjs --no-gate`，真实 Chromium + SwiftShader，本机；探针跑完即删）：
+  - ① 5000 对象逐键 `input` 同步耗时 P50 **22.8 → 0 ms**（12 键合计 230 → 0 ms）；400 ms 后 tbody 行数 1111 = `filteredObjects()` 期望值，清空后 5000。
+  - ② 5000 对象全选下连点 8 个行勾选框：P50 **115.6 → 9.2 ms**，每次点击后该行 `tr.selected` 与勾选态同步（`rowSync=true`）。
+  - ③ 10000 对象全选：`lodSelectedSig` P50 **2.8 → 1.0 ms**；60 帧循环 88.6 → 78.4 ms、静态层重建 339.2 → 296.5 ms 均在单轮抖动内，**不宣称提速**。
+  - `measureText` 同进程 A/B（缓存实现 vs 直通实现，各 10 轮取中位数）：标准夹具 5000 对象 **48.1 vs 45.0 ms（慢 6.89%）**；文字密集 3000 对象 26.8 vs 27.0 ms（−0.74%，噪声）。证据行写入 `docs/performance.md`§4.3。
+- **产物**：`sw.js` VERSION 346→350（三片各自 bump 347/348/349，回退后最终 350），`check-sw --update` 56 个预缓存输入一致；`dist/` 重建为 **867,770 B / gzip 282,807 B / sha256 `f2750de8…`**（较 T-09 的 867,501 / 282,758 净增 raw 269 B、gzip 49 B，单片均 ≤3,000 / 1,200 B 预算）。
+- **验证**：`npm run test:e2e` 源码入口全量 **221 通过 + 1 跳过**（跳过为 `tests/e2e/collab.spec.mjs:777` 的 5 分钟离线浸泡，默认 `test.skip(COLLAB_SOAK!=='1')`）；`npm run ci` exit 0；selftest 4,665 断言 / 178 分区不变（本次不新增断言，性能类改动以真实浏览器读数为准）。
+- **公共抽象清单**：无新增 API；`frameObjectIndex` 为渲染层内部函数。
+- **遗留风险**：`perf-browser` 全量基线（2000/5000/10000 + DPR2 门禁）未跑；本轮读数为单轮小样本探针，绝对值受 SwiftShader 与机器负载影响，不可外推；`lodSelectedSig` 仍是 O(选中数) 的每帧循环（只去掉了每帧建 10k Map），未改成按选中集版本号失效。
+
+
 ## 2026-11-28 · 按 perf-nightly 实跑复核 E8 阈值与 N-23/B3 门槛
 
 - **Commit Hash**：`9ef5580`
@@ -5025,4 +5044,42 @@
 
 
 
+
+
+## 2026-11-30 P2：T-11 断言质量 / T-12 插件类型边界 / T-13 文档锚点门禁化
+
+### T-11 断言质量（- 4 条恒真改写，+6 条可失败断言，净 +2 至 +3）
+
+- 删除并通过负控证明「删实现即变红」的恒真断言：selftest 空对象下的 `'X1'` 选中断言、`sceneStaticKey` 同参自比较、`optMs>=0`、`rejects()` 缺正则自动真、`tab-lease` 的 boot 初始值断言。逐条替换与负控见 `backup/T11/CHANGES.md`。
+- perf：`browser-baseline.perf.mjs` heap 峰值由「3 轮取最小」改为取最大（实测 51.01 MB，旧口径只报 24.04 MB，藏掉 27 MB 峰值）；计时仍取最小；新增三条同机相对判据（缓存帧/重建、导入/空导入、峰值/基线），负控置为不可满足阈值后门禁变红。
+- 功能 e2e 去性能化：`perf-render.spec.mjs` 仅留对象数与裁剪断言；`mobile.spec.mjs` 的 p95/FCP 阈值迁到 `tests/perf/mobile.perf.mjs`（实跑 cached P95 0.1 ms、rebuild P95 6.5/5.3 ms、FCP 120/116 ms）。
+- 读数：selftest 4,665 → 4,667（T-11 阶段），`npm run ci` exit 0，25/25 门禁牙齿通过。
+
+### T-12 插件类型与导入器边界
+
+- 插件类型不再写入全局 `BUILTIN_TYPES`：`addType/removeType` 只动 `pluginTypes` 与当前工程 `state.objectTypes`，新工程/其它工程不再继承（反转 4 条把缺陷钉死的旧断言，逐条列在 `backup/T12/CHANGES.md`）。
+- 导入器 ctx 补齐 `projectName` 与 `site`（与导出器 ctx 同名同义；沙箱侧仍受 `state:read` 约束）。
+- 调用期超时（2 s）只终止本次调用、返回 `{ok:false,timeout:true}` 并 toast，不再整个插件 `disablePlugin`；加载期超时行为不变。
+- 读数：selftest 4,670；`plugin-sandbox.spec.mjs` 25 passed（含新增超时用例）；`check-plugin-api` 31 键不变；`VERSION=351`，56 个预缓存输入；dist 重建 867,944 B / gzip 282,847 B / sha256 `79fb5d0e…`，余量 33,176 / 24,353。
+
+### T-13 文档事实层门禁化
+
+- `badge.mjs` 新增 5 类锚点：e2e 用例声明数（222）、体积余量 raw/gzip、i18n 覆盖率/缺口/UI 硬编码/已字典待接入（55.04% / 8 / 17 / 150）。解析失败即断言失败。
+- `check-gates.mjs` 新增场景 26–28（改文档数字 → `badge --check` 必须非 0），`--only 26,27,28` 三条均红、正面基线 10/10 绿。
+- `docs/release-checklist.md` §0/§1/§3 的期望值全部改为「运行命令取数」，不再写死字节数与断言数。
+- 机械同步：facts/testing/modules/engineering/ARCHITECTURE/manual-acceptance/features/control-plane 的体积、SW 版本、i18n、tests 文件数锚点。
+
+### T-14 定位最小专业闭环
+
+- 未开工：外部相机目录数据来源与授权方式未确认（计划 §6 明确不做内置相机库），待拍板后执行 `2026-11-30/p2/spec.md` §5。
+
+
+### T-14 片1 相机目录数据包（用户裁定最小口径）
+
+- 新增 `js/features/camera-catalog.js`：`plotpin-camera-catalog/v1` 校验（空目录 / 超 2000 / 缺厂商型号 / 传感器越界 / 分辨率只给一边 / 焦距与视场角都缺 / 重复型号）+ 白名单重建 + IDB `cameraCatalog:current` + 版本指纹复用 `catalogVersion`。
+- 导入通道：JSON 导入按 schema 路由；启动 `cameraCatalogLoad` 降级提示与产品目录合并为一次 toast。不新增 PlotPin 公共 API 键，无 UI 面板。
+- 校验文案统一 `#N: 数据非法（<判据码>）`，把新增中文 UI 文案压到 1 条：i18n 实测 55.05% / 缺口 8 / UI 18 / 已字典待接入 150，两条曾被推到 151/150 与 156/150，靠收敛文案修回，未改 LIMITS。
+- 读数：selftest 4,693（+23）/ 179 分区 / 52 脚本；`check.mjs` 39 项目脚本全绿；插件 API 31 键不变；`VERSION=357`、57 个预缓存输入；dist 870,695 B / gzip 283,551 B / sha256 `d6799dce…`（T-14 增量 +2,751 / +704，预算 3,000 / 1,200）。
+- 负控：删传感器校验 → `拒绝传感器为 0` 红；放宽空目录 → 3 条红（含「失败不落库」）；均还原。
+- 验证：`import-errors.spec.mjs` + `smoke.spec.mjs` 8 passed；T-14 后未重跑全量 e2e。
 

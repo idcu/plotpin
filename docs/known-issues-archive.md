@@ -1,9 +1,10 @@
 # 历史修复归档（known-issues-archive）
 
-> **读者**：要追溯“某条历史问题当时怎么修的、有没有证据”的维护者。
+> **读者**：要追溯「某条历史问题当时怎么修的、有没有证据」的维护者。
 > **用法**：按编号或主题检索；每条只保留**一句话结论 + 可核对依据**，不复述完整修复过程。
-> **边界**：本文件是历史记录，不构成现状依据；当前未解决问题与限制见 [known-issues](known-issues.md)，行为口径见 [features](features.md)。
+> **边界**：本文件是历史记录，**不构成现状依据**；当前未关闭缺陷与限制见 [known-issues](known-issues.md)，行为口径见 [features](features.md)。
 > **维护**：新关闭项追加到对应主题，编号沿用原序列；不删旧行、不改旧结论；正文受 60 KB / 600 行约束。
+> **核对口径**：本次按代码基线 `dcdf8a3` 复核，核对日期 2026-11-30；「已修」只表示代码里能找到实现与判据，「未生效」表示历史声明与当前代码不符。
 
 ## 1. 按主题索引
 
@@ -13,7 +14,7 @@
 | 符号与导出基线 | A2 | PDF 只有容器层字节 golden（`fixed-pages.pdf`），图纸页仍为位图，Canvas JPEG 编码不在判据内 |
 | 符号与导出基线 | A3 | SVG 导入最坏组合（199 path）由 `bench.mjs` 的 ≤50 ms 门禁守住，历史实测约 1 ms |
 | 符号与导出基线 | A5 | 规则检查的圆/椭圆/凹多边形采样误差已有固定期望与容差断言 |
-| 符号与导出基线 | A6 | 符号 DXF 折线顶点数/闭合与 SVG 同轮廓源一致，由 selftest 断言 |
+| 符号与导出基线 | A6 | 符号 DXF 折线顶点数/闭合与 SVG 同轮廓源一致，由 selftest 断言（**注意**：与 §3.2 的「A6 隐藏前全量克隆」不是同一条，后者未生效） |
 | 插件沙箱 | P0-4 | Worker 内 `BroadcastChannel`/`MessageChannel`/`MessagePort`/`onmessage`/`onerror` 逃逸面全部封堵（N-02） |
 | 插件写入 | RT-P1-05 | 插件添加的对象/标注进入同一撤销栈，可 undo/redo（N-18） |
 | 插件超时 | RT-P1-06 | 载入后置 `frozen` 并清空定时器，初始化后无法长期占用时间片（N-18） |
@@ -40,7 +41,7 @@
 | 导入去重 | CORE-P1-3 | 重复 id 追加稳定后缀、特殊字符归并后仍唯一、重名走编号作用域（N-07） |
 | 楼层匹配 | IO-P1-2 | 重名楼层导入整批拒绝，不再静默落到最后一层（N-08） |
 | 图层引用 | RT-P1-08 | 删除图层/类型检查全部楼层引用，有引用时确认后迁移（N-08） |
-| 仿射形状 | CORE-P1-6 | 一般仿射下圆/椭圆按 SVD 主轴精确成像，平行四边形重算边向量；扇形非相似变换按面积保真并标记降级（N-12） |
+| 仿射形状 | CORE-P1-6 | 一般仿射下圆/椭圆按 SVD 主轴精确成像，平行四边形重算边向量；扇形非相似变换按面积保真并标记降级（N-12）。**镜像（det<0）分支仍有缺陷，见 [known-issues](known-issues.md) X-10** |
 | 扇形跨角 | CORE-P1-7 | `sectorArcRange` 统一画布/PNG/PDF/SVG/DXF，`350°→20°` 到处都是 30°（N-13） |
 | 顶点上限 | CORE-P1-9 | 单对象顶点上限 10000；包围盒改逐点计算，12 万点列不爆栈（N-14） |
 | 快照差异 | RT-P1-09 | 快照差异覆盖图层名与类型表结构，场景项后置；旧快照缺表时保守跳过（`f9a5843`） |
@@ -48,32 +49,33 @@
 | 打印 CSS | CSS-P1-1 | `@media print` 花括号配平，后续规则不再被吞进打印块（`6cdb093`） |
 | 仿射切变 | CORE-P1-8 | 切变改用图片自身底边/法向，89°/90°/91° 行为一致，退化时确定性降级（`d58af8b`） |
 | 核心 i18n | CORE-P2-16 | 核心默认名、撤销提示、面积/周长前缀、快照标签与差异字段统一走 `L()`（`48fcaf4`） |
+| 入站键过滤 | R-14 | **2026-11-30 复核关闭**：`meta` 走 `META_KEYS` 白名单、`viewport` 走 `sanitizeViewport`，不再是 `Object.assign` 直拷 |
 | 合并语义 | MERGE-11 | 较新一侧楼层名为空时回退旧名，空名不再视为有效覆盖（2026-11-10） |
 | 合并墓碑 | MERGE-10 | 图层/类型删除写墓碑，合并裁剪并集；悬空引用由 `migrateProject()` 兜底（2026-11-10） |
-| vendor 摘要 | NGM-01 | 三处 vendor 补丁的 `moduleDigest` 未重算；已用 62 文件字节清单缓解，`ngm verify --deep` 前需重锁 |
+| vendor 摘要 | NGM-01 | 已关闭（2026-11-24）：三处 vendor 补丁已上游化到 ngm-repo 新 tag 并按 0.103.0 重锁，`ngm-vendor-digest.json`（62 文件）继续守本地字节；`ngm verify --content` 实测 10/10 ok |
 
 ## 2. R 系列（R-09～R-35）
 
-> 来源：2026-11-11 只读审计；状态按 2026-11-12 工作树核对。除 R-14 外均关闭。
+> 来源：2026-11-11 只读审计；状态按 2026-11-30 工作树（`dcdf8a3`）核对。**全部关闭**（R-14 于 2026-11-30 复核关闭，见下）。
 
 | 编号 | 结论 |
 |---|---|
-| R-09 | 属性/样式输入只重绘受影响区域 + 400 ms 合并刷新，5k 对象击键 P95 7 ms |
+| R-09 | 属性/样式输入只重绘受影响区域 + 400 ms 合并刷新，5k 对象击键 P95 7 ms（面板搜索/勾选仍绕过合并，见 [known-issues](known-issues.md) X-11） |
 | R-10 | 平行四边形手柄锚点扣回错切位移 |
 | R-11 | 连续输入合并为 1 条历史，越界移动不产生历史，属性增删入栈 |
 | R-12 | 锁定对象与锁定图层对象不再可点选/框选 |
 | R-13 | 命中顺序按 z 升序缓存，从尾部取，不再按数组逆序 |
-| R-14 | **部分收口**：`settings` 走白名单，`meta`/`viewport` 仍 `Object.assign`，留待专门批次 |
+| R-14 | **已关闭（2026-11-30 按审计 DOC-07 复核）**：原结论「`settings` 走白名单，`meta`/`viewport` 仍 `Object.assign`」不再成立——`meta` 经 `assignKnown(..., META_KEYS)`（`js/core/persistence.js:1313`），`viewport` 经 `sanitizeViewport`（`js/core/persistence.js:1323`、`:1363`、`:1590`） |
 | R-15 | `projectId` 经 `normalizeProjectId`/`reconcileProjectId` 清洗，非法 id 拒绝打开 |
 | R-16 | 快照与 `proj:<pid>` 同事务写入；资产扫描失败跳过回收并提示 |
 | R-17 | bfcache `pageshow(persisted)` 重取租约；库内较新时拒绝整工程覆盖 |
 | R-18 | 明确关闭：逐对象 LWW + 冲突横幅已满足 3～5 人局域网，CRDT 触碰 schema 不引入 |
-| R-19 | 明确关闭：局域网临时协作不补认证；现状写入 known-issues |
+| R-19 | 明确关闭：局域网临时协作不补认证；现状写入 [known-issues](known-issues.md)§4.2 |
 | R-20 | 明确关闭：SVG 与 canvas 两套绘制口径由 golden/结构断言对照，不统一 |
 | R-21 | 导出菜单改为「PDF（图纸位图+清单）」，不再称矢量 |
 | R-22 | 非相似仿射锚点零偏移；形状保真差异属已披露设计降级 |
 | R-23 | 覆盖率统一为「解析总面积 × 栅格覆盖比例」 |
-| R-24 | **部分收口**：`getState` 16 MB、写入参数 2 MB 上限；`props`/`points` 数量上限未做 |
+| R-24 | **部分收口**：`getState` 16 MB、写入参数 2 MB 上限；`props`/`points` 数量上限未做（仍在 [known-issues](known-issues.md)§4.1） |
 | R-25 | `proj:*` 副本与主记录同事务写入 |
 | R-26 | 图层/类型删除迁移引用、对象打点并写墓碑 |
 | R-27 | 新增 `perf-nightly.yml` 归档性能读数；主 CI 仍不跑浏览器性能 |
@@ -86,7 +88,54 @@
 | R-34 | 导出文件名追加 `-YYYYMMDD-HHmm`，全导出路径生效 |
 | R-35 | `check.mjs` 的 `node --check` 覆盖 `scripts/**/*.mjs`，脚本数 26→37 |
 
-## 3. P2 批次关闭索引
+## 3. 2026-11-28 审计整改（2026-11-30 复核）
+
+> 来源：`2026-11-30/outputs/full-audit-2026-11-30.md` §8「与 11-28 审计的差异」。分三类：**已修**（代码里能定位到实现，§3.1）、**声称已修但未生效**（历史报告/CHANGELOG 声明与代码不符，§3.2）、**工作树已实现（未提交、待验证）**（§3.3）。只有 §3.1 是「已修」；§3.2/§3.3 不得当已修引用。
+
+### 3.1 已修
+
+| 编号 | 一句话结论 | 代码证据 | 复核状态 |
+|---|---|---|---|
+| P0-1 图片变换快照 | 拖拽起点改为快照对象而非共享引用，`slice()` 崩溃不再复现 | `js/core/interaction.js:342-343`（`Object.assign({}, imageTransformOf(...))`）、`js/core/geometry-site.js:403-410`（消费侧兼容） | 主审已复核 |
+| P0-2 租约补落盘 | claim 与冲突解除后各补一次被租约阻断的保存 | `js/core/tab-lease.js:48-53`（`leaseClaim` 内 `resumeLeasePendingSave()`）、`js/core/persistence.js:1059-1064` | 主审已复核 |
+| A1 撤销推进时间戳 | 恢复提交时按 diff 补 `stampRestoreCommit`，撤销不再留下陈旧 `updatedAt` | `js/core/persistence.js:294-349` | 主审已复核（残留问题见 T-07 / D-01） |
+| A3 草稿互锁 | 未绑定工程的草稿锁改用 `D:<meta.id>` 前缀，按 meta.id 互斥，不再互相顶掉 | `js/core/tab-lease.js:33-52` | 子审计结论 |
+| B4 适配器登记 | `pdf-read.js`、`geometry.js`、`pdf-vector.js` 三个全局已登记进契约，反向扫描不再落空 | `contracts/adapters.json:45-96` | 主审已复核 |
+| C4 导入容量 | DXF、单页 PDF、多页 PDF 三条导入路径统一走 `ensureObjectCapacity`，超限先拒绝 | `js/features/io-import.js:214-278,624-659` | 子审计结论 |
+| C5 新增行名称 | 表格新增行与更新行共用「名称」语义，新增时不再丢名称 | `js/features/io-table.js:570-571` | 主审已复核 |
+| E1 插件导入字节 | 导入器拿真实 `ArrayBuffer` 字节并按 `IMPORT_FILE_MAX_BYTES` 二次拦截，`file.size` 伪造不再有效 | `js/features/plugins.js:917-923` + Worker 侧 `449`（`ngm.local/*/src` 沙箱入口） | 主审已复核 |
+| E5 ICE 破坏场景 | 场景 20 的过滤从 `--filter=ICE-1` 改为正则 `--filter=ICE`，可同时命中 ICE-1/ICE-2 | `scripts/check-gates.mjs:352-356` | 主审已复核 |
+| E11 删断言破坏场景 | 新增「删掉一条断言后 badge/self-check 必须变红」的破坏场景 | `scripts/check-gates.mjs:370-384` | 主审已复核（`badge` 本体仍无断言数棘轮，见 G 系列） |
+
+### 3.2 声称已修但未生效
+
+| 编号 | 一句话结论 | 代码证据 | 复核状态 |
+|---|---|---|---|
+| A6 隐藏前不全量克隆 | 短路条件 `if(!pending&&block==='')` 与 `saveBlockState()` 只返回 `'rescue'/'lease'/'ok'` 矛盾，条件永不成立，每次 `pagehide`/`visibilitychange=hidden` 仍全量 `structuredClone`；`CHANGELOG.internal.md` 与 11-28 报告均称已修 | `js/core/interaction.js:1671-1693`、`js/core/persistence.js:944-948` | 主审已复核；**已转为未关闭缺陷 X-02**（同路径另含 X-03） |
+
+> 结论：A6 不计入「已修」；只有 `T-03` 落地并给出「无 pending 时不调用 `persistableState`」的打桩断言后，才能回到本节 3.1。
+
+### 3.3 2026-11-30 工作树状态（未提交、待验证）
+
+> 第三类：**工作树已实现（未提交）**。它既不是「已修」（无提交、无 e2e、无完整 `npm run ci`），也不在 3.2（历史声明与代码不符）。验证读数为实测口径：selftest 4665 条断言、`sw.js` VERSION 350、源码重建 867,770 B / gzip 282,807 B；`build.mjs --check` 已绿（`dist/` 与 manifest 均已按 T-10 重建）。
+
+| 编号 | 工作树改法（依据 `git diff`） | 断言 | 状态 |
+|---|---|---|---|
+| X-01 圆/圆弧提交顺序 | 先 `push` 再 `commitChange`，与圆弧/圆两支共用同一 label | 无 | 工作树已实现（未提交）；缺回归断言 |
+| X-02 隐藏/卸载全量克隆 | 短路改 `block==='ok'` | selftest +3 | 工作树已实现（未提交）；已加断言（3 条） |
+| X-03 卸载写绕过新鲜度守卫 | 改走 `idbPutCurrentAndProjectGuarded` 并推进 `saveSeq` | 同 X-02 的 3 条 | 工作树已实现（未提交）；已加断言（3 条） |
+| X-04 协作 `rules-apply` 入站 | 加 `isReadOnly()` 拒绝并记录 | 无 | 工作树已实现（未提交）；缺回归断言 |
+| X-05/X-06 快照生成/删除 | 入口与核心均加 `guardWrite` | selftest +5 | 工作树已实现（未提交）；已加断言（5 条） |
+| X-07 删除产品目录 | `deleteCatalog()` 加 `guardWrite` | 同 X-05/X-06 的 5 条 | 工作树已实现（未提交）；已加断言（5 条） |
+| X-08 插件类型注册 | 三个入口加 `guardWrite`；`BUILTIN_TYPES` 污染未改 | 同 X-05/X-06 的 5 条 | 部分实现（未提交）；缺回归断言 |
+| X-09 平行四边形宽/高归零 | 宽/高拒绝空值与 ≤0，恢复旧值 | selftest +3 | 工作树已实现（未提交）；已加断言（3 条） |
+| X-10 镜像仿射 | 无改动 | — | 未修 |
+| X-11 面板搜索/勾选 | 无改动 | — | 未修 |
+| X-12 删除账本标记 | 门禁接受 `##`（六字段校验）与 `###`（仅抓错层）两种标记 | 破坏样本未补 | 门禁已改，破坏样本未补 |
+
+> 归档规则不变：本节条目在提交、`npm run ci` 全绿、断言与破坏样本齐备后，才可移入 3.1 并改写为「已修」。
+
+## 4. P2 批次关闭索引
 
 > 2026-11-08 的 A/B/C 三分类与 11 个批次已全部交付或决策；下表只留索引，正文不再复述。
 
@@ -103,8 +152,9 @@
 | C 类决策 | IO-P2-20、RT-P2-12 | 多页 PDF 只导第 1 页；未配阈值类型跳过比较并显示条数 |
 | C 类未验证 | IO-P2-3、IO-P2-17 | Excel 引号/列数、CAD 中 SITE/mm 读数仍未验证，保持未验证 |
 
-## 4. 检索约定
+## 5. 检索约定
 
-- 编号原样保留：`A*`、`P0-*`、`IO-*`、`CORE-*`、`RT-*`、`CSS-*`、`K*`、`R-*`、`MERGE-*`、`NGM-*`。
-- 一行结论只记录“修了什么/为什么保留”，完整复现步骤在对应 selftest 分区或 e2e spec 名中。
-- 需要重新判定某条是否仍成立时，先跑 [known-issues](known-issues.md)§5 的规则，再改本文件；不得只改结论不留证据。
+- 编号原样保留：`A*`、`P0-*`、`IO-*`、`CORE-*`、`RT-*`、`CSS-*`、`K*`、`R-*`、`MERGE-*`、`NGM-*`；未关闭缺陷用 `X-*`（见 [known-issues](known-issues.md)）。
+- 一行结论只记录「修了什么/为什么保留」，完整复现步骤在对应 selftest 分区或 e2e spec 名中。
+- 「已修」必须有可定位的实现行号；只有历史报告声明、当前代码对不上的，一律记入 §3.2，不得留在 §3.1。
+- 需要重新判定某条是否仍成立时，先跑 [known-issues](known-issues.md)§6 的规则，再改本文件；不得只改结论不留证据。
