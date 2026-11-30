@@ -353,6 +353,7 @@ for (const [listName, fromLayer, toLayer, label] of [
 
 /* 9.3 必需依赖注册表：callHook ↔ registerHook 一一配对，REQUIRED_HOOKS 必须全部注册。
    软调用只留给真正的可选特性；必需依赖靠这张表变成可检查的显式引用。 */
+const REQUIRED_HOOK_MIN = 8;
 const hookCalls = new Set();
 const hookCallSites = new Map();
 const hookRegs = new Map();
@@ -367,12 +368,20 @@ for (const [, text] of jsSrcKeepStrings) {
 }
 const hookCallTotal = [...hookCallSites.values()].reduce((a, b) => a + b, 0);
 const cfgSrc = (jsSrcKeepStrings.find(([rel]) => rel === 'js/core/config.js') || [])[1] || '';
-const reqMatch = cfgSrc.match(/REQUIRED_HOOKS\s*=\s*Object\.freeze\(\[([\s\S]*?)\]\)/);
+/* T-E：必须锚定真正的声明行。旧正则会被更早出现的字符串字面量（如探针/示例）劫持，
+   从而只解析出 1 条钩子；同时补条数下限与去重，防止「删条目」被当成合法收缩。 */
+const reqMatch = cfgSrc.match(/^[ \t]*(?:const|let|var)\s+REQUIRED_HOOKS\s*=\s*Object\.freeze\(\[([\s\S]*?)\]\)/m);
 const requiredHooks = reqMatch
   ? [...reqMatch[1].matchAll(/['"]([\w.:-]+)['"]/g)].map(m => m[1]) : [];
 /* P1-E3：解析失败/为空时不能静默跳过，否则 REQUIRED_HOOKS 被改名或清空后门禁恒绿。 */
 if (!requiredHooks.length) errors.push('REQUIRED_HOOKS 解析为空：js/core/config.js 的必需钩子契约缺失或被改写');
-for (const id of requiredHooks) {
+else {
+  const deduped = [...new Set(requiredHooks)];
+  if (deduped.length !== requiredHooks.length) errors.push(`REQUIRED_HOOKS 存在重复条目（${requiredHooks.length} 条 / ${deduped.length} 个唯一 id）`);
+  if (deduped.length < REQUIRED_HOOK_MIN) errors.push(`REQUIRED_HOOKS 条目不足：${deduped.length} < ${REQUIRED_HOOK_MIN}（被删减或解析不完整）`);
+}
+const requiredUnique = [...new Set(requiredHooks)];
+for (const id of requiredUnique) {
   if (!hookRegs.has(id)) errors.push(`必需钩子未注册：${id}（features 层缺少 registerHook）`);
   if (!hookCalls.has(id)) errors.push(`必需钩子无调用方：${id}（core 层缺少 callHook）`);
 }
@@ -381,7 +390,7 @@ for (const id of hookCalls) {
 }
 for (const [id, n] of hookRegs) {
   if (n > 1) errors.push(`钩子重复注册：${id}（${n} 处）`);
-  if (!hookCalls.has(id) && !requiredHooks.includes(id)) errors.push(`钩子无使用方：registerHook('${id}') 没有任何 callHook`);
+  if (!hookCalls.has(id) && !requiredUnique.includes(id)) errors.push(`钩子无使用方：registerHook('${id}') 没有任何 callHook`);
 }
 if (hookCalls.size || hookRegs.size) {
   console.log(`  [门禁] 依赖钩子：${hookRegs.size} 个提供方 / ${hookCalls.size} 个被调钩子 / ${hookCallTotal} 处调用 / ${requiredHooks.length} 个必需`);

@@ -195,19 +195,53 @@ function gate(data) {
   chk('空工程导入', data.importEmptyMs, g.importEmptyMs);
   chk('已有工程内导入', data.importMs, g.importOverExistingMs);
   chk('静态层字节', data.staticBytesMB, g.staticMB, 'MB');
+  /* 同机相对判据：与绝对阈值同时生效，只收紧不放宽（T-11） */
+  const rel = (name, value, limit) => {
+    if (value === null || value === undefined || !Number.isFinite(value)) { fails.push(`${name}：缺少实测值`); return; }
+    if (value > limit) fails.push(`${name}：实测 ${round(value, 2)} > 相对阈值 ${round(limit, 2)}`);
+  };
+  if (typeof data.frame.p95 === 'number' && typeof data.rebuild.p95 === 'number') {
+    rel('缓存帧 P95 / 重建 P95', data.frame.p95, data.rebuild.p95 * REL.cachedVsRebuild + REL.cachedSlackMs);
+  }
+  if (typeof data.importMs === 'number' && typeof data.importEmptyMs === 'number') {
+    rel('已有工程内导入 / 空工程导入', data.importMs, data.importEmptyMs * REL.importVsEmpty + REL.importSlackMs);
+  }
+  if (typeof data.heap.peakMB === 'number' && typeof data.heap.baseMB === 'number') {
+    rel('heap 峰值 / heap 基线', data.heap.peakMB, data.heap.baseMB * REL.heapPeakVsBase + REL.heapSlackMB);
+  }
   if (fails.length) console.error('[perf] 门禁失败，主机快照：' + hostSnapshot());
   return fails;
 }
 
-/** 每档重复轮数：单轮 P95 抖动大，逐指标取多轮最小值进入判据，阈值数值不动。 */
+/**
+ * 每档重复轮数：单轮 P95 抖动大，计时指标逐轮取最小值进入判据（口径不变），阈值数值不动。
+ * heap 峰值相反：取最小值会压低真实峰值，必须取最大值；两者在 mergeMin 内分别处理。
+ */
 const MIN_ROUNDS = 3;
 
-/** 逐指标取多轮最小值；pageErrors 取并集（不允许任何一轮的错误被「最小值」吞掉）。 */
+/**
+ * 同机相对判据（与机器快慢无关，只看同一轮内 A/B 的比值）。
+ * 绝对阈值会随机器漂移，只能防「换机器后的整体退化」；相对判据防「本机同轮内的结构性退化」。
+ */
+const REL = {
+  /* 缓存命中帧 P95 不应接近整层重建 P95：重建含全部对象绘制，命中帧只画动态层。 */
+  cachedVsRebuild: 0.8, cachedSlackMs: 2,
+  /* 已有工程内导入与空工程导入走同一条 importJsonFile；O(N²) 会让前者远大于后者。 */
+  importVsEmpty: 2, importSlackMs: 100,
+  /* 峰值堆不超过基线堆的 4 倍（1/3 点 + 1/3 矩形 + 1/3 折线夹具，含导入副本）。 */
+  heapPeakVsBase: 4, heapSlackMB: 32
+};
+
+/** 逐指标取多轮最小值；heap 峰值取多轮最大值（不能靠「最小值」吞掉真实峰值）。 */
 function mergeMin(rounds) {
   const base = rounds[0];
   const min = pick => {
     const nums = rounds.map(pick).filter(v => typeof v === 'number' && Number.isFinite(v));
     return nums.length ? Math.min(...nums) : null;
+  };
+  const max = pick => {
+    const nums = rounds.map(pick).filter(v => typeof v === 'number' && Number.isFinite(v));
+    return nums.length ? Math.max(...nums) : null;
   };
   return {
     ...base,
@@ -220,8 +254,8 @@ function mergeMin(rounds) {
       max: min(r => r.rebuild.max), flushP50: min(r => r.rebuild.flushP50)
     },
     heap: {
-      baseMB: min(r => r.heap.baseMB), peakMB: min(r => r.heap.peakMB),
-      afterImportMB: min(r => r.heap.afterImportMB), afterEmptyImportMB: min(r => r.heap.afterEmptyImportMB)
+      baseMB: min(r => r.heap.baseMB), peakMB: max(r => r.heap.peakMB),
+      afterImportMB: max(r => r.heap.afterImportMB), afterEmptyImportMB: max(r => r.heap.afterEmptyImportMB)
     },
     serializeMs: min(r => r.serializeMs),
     importMs: min(r => r.importMs),
@@ -231,7 +265,7 @@ function mergeMin(rounds) {
     staticBytesMB: min(r => r.staticBytesMB),
     pageErrors: [...new Set(rounds.flatMap(r => r.pageErrors))],
     rounds,
-    adopted: 'min'
+    adopted: 'timing=min, heap=max'
   };
 }
 

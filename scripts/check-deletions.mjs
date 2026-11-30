@@ -41,9 +41,26 @@ const records = [];
 let title = null;
 let block = [];
 let inFence = false;
+let isFeature = false;
+const trackedUnder = (dir) => [...tracked].some((p) => p.startsWith(dir));
 const flush = () => {
   if (!title) return;
   const text = block.join('\n');
+  if (isFeature) {
+    /* T-E：### 是功能级记录，不参与六字段/日期校验。但如果它在「删除」行里写了
+       受跟踪路径，说明结构性删除被写错了标题层级——旧实现会整条跳过，假删除因此漏检。 */
+    const delLine = (text.split('\n').find((l) => l.trim().startsWith('- 删除：')) || '');
+    for (const p of delLine.split('`').filter((_, i) => i % 2 === 1)) {
+      const clean = p.trim();
+      if (!clean) continue;
+      const hit = clean.endsWith('/') ? trackedUnder(clean) : tracked.has(clean);
+      if (hit) {
+        problems.push(`「${title}」是 ### 功能级记录，却在删除行包含受跟踪路径 ${clean}；结构性删除必须写成 ## 记录并接受六字段/日期/假删除校验`);
+      }
+    }
+    isFeature = false;
+    return;
+  }
   records.push(title);
   for (const f of FIELDS) {
     if (!text.includes(f)) problems.push(`「${title}」缺少字段 ${f.trim()}`);
@@ -79,11 +96,21 @@ const flush = () => {
 for (const line of fs.readFileSync(LOG, 'utf8').replace(/\r\n/g, '\n').split('\n')) {
   if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
   if (inFence) continue; // 模板块里的示例不算账
-  /* 只解析 ##：### 是功能级删除/复核说明，按 docs/deletions.md 的约定不计入结构性账本。 */
+  /* 只解析 ##：### 是功能级删除/复核说明，按 docs/deletions.md 的约定不计入结构性账本。
+     T-E：### 仍作为块边界，仅用于检查「结构性删除被写成功能级标题」的漏检形态。 */
   if (line.startsWith('## ')) {
     flush();
     title = line.slice(3).trim();
     block = [];
+    isFeature = false;
+    if (title === '模板') title = null;
+    continue;
+  }
+  if (line.startsWith('### ')) {
+    flush();
+    title = line.slice(4).trim();
+    block = [];
+    isFeature = true;
     if (title === '模板') title = null;
     continue;
   }

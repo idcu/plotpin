@@ -19,7 +19,14 @@ test('D-09 同工程双标签：6s 内横幅、暂缓保存、确认租约与释
   /* 冲突期间自动保存被暂缓：状态栏提示，且不进入保存流程 */
   await p2.evaluate(() => { state.meta.name = 'D09-blocked'; markDirty('object'); });
   await expect(p2.locator('#saveState')).toContainText('已暂停自动保存');
-  expect(await p2.evaluate(() => saveHealth.state)).toBe('ok');
+  /* T-11：原断言只看 boot 后的 saveHealth 初始值（恒真）。改为核对「确实没进入保存流程」：
+     等待超过 450 ms 的保存合并窗口后，保存序号不推进且待保存标记仍在。 */
+  const paused0 = await p2.evaluate(() => ({ seq: saveSeq, last: lastSavedSeq }));
+  await p2.waitForTimeout(900);
+  const paused1 = await p2.evaluate(() => ({ seq: saveSeq, last: lastSavedSeq, pending: leasePendingSave }));
+  expect(paused1.pending).toBe(true);
+  expect(paused1.seq).toBe(paused0.seq);
+  expect(paused1.last).toBe(paused0.last);
   /* 确认后取得租约：本页横幅消失，对端继续显示冲突 */
   p2.once('dialog', d => d.accept());
   await p2.locator('#leaseClaimBtn').click();

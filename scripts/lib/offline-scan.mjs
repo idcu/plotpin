@@ -18,18 +18,19 @@ export function isRemoteUrlAllowed(url) {
 }
 
 const PATTERNS = {
+  /* 协议相对引用 //host/x 同样会发起网络请求（继承页面协议），必须与 http(s):// 同等对待。 */
   html: [
-    /(?:src|href|action|poster)\s*=\s*["'](https?:\/\/[^"']+)["']/gi
+    /(?:src|href|action|poster)\s*=\s*["']((?:https?:)?\/\/[^"']+)["']/gi
   ],
   css: [
-    /url\(\s*["']?(https?:\/\/[^"')\s]+)/gi,
-    /@import\s+(?:url\(\s*)?["']?(https?:\/\/[^"')\s;]+)/gi
+    /url\(\s*["']?((?:https?:)?\/\/[^"')\s]+)/gi,
+    /@import\s+(?:url\(\s*)?["']?((?:https?:)?\/\/[^"')\s;]+)/gi
   ],
   js: [
-    /(?:fetch|import|Worker|SharedWorker|EventSource|sendBeacon)\s*\(\s*["'`](https?:\/\/[^"'`]+)/g,
-    /(?:from|import)\s*["'](https?:\/\/[^"']+)/g,
-    /\.(?:src|href)\s*=\s*["'`](https?:\/\/[^"'`]+)/g,
-    /open\s*\(\s*["'][A-Z]+["']\s*,\s*["'](https?:\/\/[^"']+)/gi
+    /(?:fetch|import|Worker|SharedWorker|EventSource|sendBeacon)\s*\(\s*["'`]((?:https?:)?\/\/[^"'`]+)/g,
+    /(?:from|import)\s*["']((?:https?:)?\/\/[^"']+)/g,
+    /\.(?:src|href)\s*=\s*["'`]((?:https?:)?\/\/[^"'`]+)/g,
+    /open\s*\(\s*["'][A-Z]+["']\s*,\s*["']((?:https?:)?\/\/[^"']+)/gi
   ]
 };
 

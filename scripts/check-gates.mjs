@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* check-gates.mjs —— 门禁的牙齿：正面基线 + 21 种人为破坏，断言对应门禁会红
+/* check-gates.mjs —— 门禁的牙齿：正面基线 + 25 种人为破坏，断言对应门禁会红
  *
  * 为什么需要它：门禁脚本本身也会假绿（只打印不比对、缺文件退 0、模板缺失空操作、把 --selftest 透传给
  * 只跑解析器自检的分支）。一条从未红过的判据，与没有判据的区别只在于它更贵。这里把「会红」这件事本身
@@ -29,6 +29,14 @@
  *  18. CSP 内联脚本哈希与脚本体错位        → node scripts/build.mjs --check     必须非 0
  *  19. i18n 覆盖率跌破阈值（--json --check）→ node scripts/i18n-scan.mjs --json --check 必须非 0
  *  20. TURN 凭据脱敏被破坏（错误文案回带凭据）→ node scripts/selftest.mjs --filter=ICE-1 必须非 0
+ *  21. 结构性删除写成 ### 功能级记录          → node scripts/check-deletions.mjs 必须非 0
+ *  22. 协议相对远程资源（//cdn）               → node scripts/check.mjs 必须非 0
+ *  23. REQUIRED_HOOKS 被缩成 1 条              → node scripts/check.mjs 必须非 0
+ *  24. heapUsed 超限在 --brute 下被过滤        → node scripts/bench.mjs --brute 必须非 0
+ *  25. 删除一条 selftest 断言                   → node scripts/badge.mjs --check 必须非 0
+ *  26. 文档 e2e 用例数漂移                      → node scripts/badge.mjs --check 必须非 0
+ *  27. 文档体积余量漂移                          → node scripts/badge.mjs --check 必须非 0
+ *  28. 文档 i18n 缺口漂移                        → node scripts/badge.mjs --check 必须非 0
  *
  * 所有破坏只发生在系统临时目录的整仓副本里，仓库本身一个字节都不改。零第三方依赖。
  *
@@ -368,6 +376,65 @@ const scenarios = [
     }
   },
   {
+    name: '结构性删除写成 ### 功能级记录（账本漏检绕过）',
+    expected: 'node scripts/check-deletions.mjs 退出码非 0',
+    args: ['scripts/check-deletions.mjs'],
+    expect: /功能级记录|受跟踪路径/,
+    sabotage(dir) {
+      /* 旧实现只解析 ##，把结构性删除写成 ### 就整条跳过六字段/日期/假删除三项校验。
+         这里用真实受跟踪路径 js/core/ghost.js，证明漏检形态现在会被抓。 */
+      appendFileSync(join(dir, 'docs', 'deletions.md'),
+        '\n### 2026-11-30 · 门禁牙齿负向样本\n'
+        + '- 删除：`js/core/ghost.js`\n- 日期：2026-11-30\n- 批准：无\n'
+        + '- 为什么：门禁牙齿\n- 影响：无\n- 验证：无\n');
+    }
+  },
+  {
+    name: '协议相对远程资源（//cdn）绕过离线扫描',
+    expected: 'node scripts/check.mjs 退出码非 0',
+    args: ['scripts/check.mjs'],
+    expect: /远程资源/,
+    sabotage(dir) {
+      /* 协议相对 URL 继承页面协议，同样会发网络请求；旧三套正则只认字面 https?://。 */
+      appendFileSync(join(dir, 'css', 'style.css'), '\n.gate-probe{background:url(//cdn.example.com/gate.png)}\n');
+    }
+  },
+  {
+    name: 'REQUIRED_HOOKS 被缩成 1 条（无条数下限）',
+    expected: 'node scripts/check.mjs 退出码非 0',
+    args: ['scripts/check.mjs'],
+    expect: /条目不足|必需钩子/,
+    sabotage(dir) {
+      /* 旧实现只对「解析为空」兜底：把数组缩成 1 条仍会逐条通过注册/调用检查，门禁恒绿。 */
+      const p = join(dir, 'js', 'core', 'config.js');
+      const src = readFileSync(p, 'utf8');
+      const next = src.replace(/REQUIRED_HOOKS\s*=\s*Object\.freeze\(\[[\s\S]*?\]\)/,
+        'REQUIRED_HOOKS = Object.freeze(["collab.onLocalChange"])');
+      if (next === src) throw new Error('config.js 找不到 REQUIRED_HOOKS 声明');
+      writeFileSync(p, next);
+      /* 改 js 输入会连带触发 SW 指纹门禁；同步 bump 并刷新，让红的原因只剩钩子条数。 */
+      const sw = join(dir, 'sw.js');
+      writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const VERSION = '(\d+)'/, (m, v) => `const VERSION = '${Number(v) + 1}'`));
+      const refresh = run(dir, ['scripts/check-sw.mjs', '--update']);
+      if (refresh.status !== 0) throw new Error('副本 SW 指纹清单刷新失败：' + tail(refresh));
+    }
+  },
+  {
+    name: 'heapUsed 超限在 --brute 下被静默过滤',
+    expected: 'node scripts/bench.mjs --brute 退出码非 0',
+    args: ['scripts/bench.mjs', '--brute'],
+    expect: /heapUsed/,
+    sabotage(dir) {
+      /* 旧实现：带 --brute 时把 heapUsed 从 gateList 过滤掉，于是门禁被合法关闭。
+         这里把实测值改成 999 MB；修后必须红。 */
+      const p = join(dir, 'scripts', 'bench.mjs');
+      const src = readFileSync(p, 'utf8');
+      const needle = "{ name: 'heapUsed', value: out.heapUsedMB, limit: 64, op: '≤', unit: 'MB' }";
+      if (!src.includes(needle)) throw new Error('bench.mjs 找不到 heapUsed 门禁行');
+      writeFileSync(p, src.replace(needle, "{ name: 'heapUsed', value: 999, limit: 64, op: '≤', unit: 'MB' }"));
+    }
+  },
+  {
     name: '删除一条 selftest 断言（断言数门禁必须变红）',
     expected: 'node scripts/badge.mjs --check 退出码非 0',
     args: ['scripts/badge.mjs', '--check'],
@@ -380,6 +447,47 @@ const scenarios = [
       const needle = "  eq('B-08-严格模式识别', plan.strict, true);\n";
       if (!src.includes(needle)) throw new Error('selftest.mjs 找不到可删除的断言锚点');
       writeFileSync(p, src.replace(needle, ''));
+    }
+  },
+  {
+    name: '文档 e2e 用例数漂移（T-13 新锚点必须能红）',
+    expected: 'node scripts/badge.mjs --check 退出码非 0',
+    args: ['scripts/badge.mjs', '--check'],
+    expect: /e2e 用例/,
+    sabotage(dir) {
+      /* 旧实现的锚点只覆盖断言/分区/脚本/spec/步数；e2e 用例数靠人工核对。
+         这里把声明数改成 999：修后 badge 必须红。 */
+      const p = join(dir, 'docs', 'facts.md');
+      const src = readFileSync(p, 'utf8');
+      const next = src.replace(/\| e2e 用例 \| [\d,]+ 个声明/, '| e2e 用例 | 999 个声明');
+      if (next === src) throw new Error('facts.md 找不到 e2e 用例声明锚点');
+      writeFileSync(p, next);
+    }
+  },
+  {
+    name: '文档体积余量漂移（T-13 新锚点必须能红）',
+    expected: 'node scripts/badge.mjs --check 退出码非 0',
+    args: ['scripts/badge.mjs', '--check'],
+    expect: /体积余量/,
+    sabotage(dir) {
+      const p = join(dir, 'docs', 'facts.md');
+      const src = readFileSync(p, 'utf8');
+      const next = src.replace(/\| 体积余量 \| raw [\d,]+ B \/ gzip ([\d,]+) B/, '| 体积余量 | raw 1 B / gzip $1 B');
+      if (next === src) throw new Error('facts.md 找不到体积余量锚点');
+      writeFileSync(p, next);
+    }
+  },
+  {
+    name: '文档 i18n 缺口漂移（T-13 新锚点必须能红）',
+    expected: 'node scripts/badge.mjs --check 退出码非 0',
+    args: ['scripts/badge.mjs', '--check'],
+    expect: /i18n 缺口/,
+    sabotage(dir) {
+      const p = join(dir, 'docs', 'facts.md');
+      const src = readFileSync(p, 'utf8');
+      const next = src.replace(/缺口 ([\d,]+) \/ UI 硬编码 ([\d,]+)/, (m, gap, ui) => `缺口 ${Number(gap) + 1} / UI 硬编码 ${ui}`);
+      if (next === src) throw new Error('facts.md 找不到 i18n 缺口锚点');
+      writeFileSync(p, next);
     }
   }
 ];

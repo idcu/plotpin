@@ -80,6 +80,16 @@ const specCount = readdirSync(join(root, 'tests', 'e2e')).filter(n => n.endsWith
 const testFileCount = walkFiles(join(root, 'tests')).length;
 const checkHeader = readFileSync(join(root, 'scripts', 'check.mjs'), 'utf8');
 const stepCount = (checkHeader.slice(0, checkHeader.indexOf('*/') + 2).match(/^\s*\*?\s*\d+\)/gm) || []).length;
+/* T-13：e2e 用例数（静态声明）、体积余量、i18n 三项也从实测解析，不再靠人工核对 */
+const e2eDir = join(root, 'tests', 'e2e');
+const e2eCaseCount = readdirSync(e2eDir).filter(n => n.endsWith('.spec.mjs'))
+  .reduce((sum, n) => sum + ((readFileSync(join(e2eDir, n), 'utf8').match(/^\s*test\(/gm) || []).length), 0);
+const manifest = JSON.parse(readFileSync(join(root, 'scripts', 'dist-manifest.json'), 'utf8'));
+const rawMargin = Number(manifest.maxBytes) - Number(manifest.bytes);
+const gzipMargin = Number(manifest.gzipMaxBytes) - Number(manifest.gzipBytes);
+const i18nRun = spawnSync(process.execPath, [join(root, 'scripts', 'i18n-scan.mjs'), '--json'], { encoding: 'utf8' });
+let i18nData = null;
+try { i18nData = JSON.parse(i18nRun.stdout || ''); } catch (_) { i18nData = null; }
 
 const docErrors = [];
 function expectCount(file, re, expected, label, group = 1) {
@@ -92,6 +102,9 @@ function expectCount(file, re, expected, label, group = 1) {
 if (!scriptCount) docErrors.push('无法从 selftest 输出解析「加载 N 个脚本」');
 if (!sectionCount) docErrors.push('无法从 selftest --list 输出解析分区数');
 if (!stepCount) docErrors.push('无法从 check.mjs 头部注释解析门禁步数');
+if (!e2eCaseCount) docErrors.push('无法从 tests/e2e/*.spec.mjs 统计用例声明数');
+if (!Number.isFinite(rawMargin) || !Number.isFinite(gzipMargin)) docErrors.push('无法从 dist-manifest.json 计算体积余量');
+if (!i18nData) docErrors.push('无法解析 i18n-scan.mjs --json 输出');
 
 expectCount('docs/facts.md', /selftest 断言 \| ([\d,]+) 通过/, count, 'selftest 断言');
 expectCount('docs/facts.md', /selftest 分区 \| ([\d,]+) 个/, sectionCount, 'selftest 分区');
@@ -107,6 +120,17 @@ expectCount('docs/modules.md', /## tests（([\d,]+) 个）/, testFileCount, 'tes
 expectCount('docs/modules.md', /### e2e 用例（([\d,]+) 个 spec）/, specCount, 'e2e spec 文件');
 expectCount('README.md', /npm run lint\s+# ([\d,]+) 步工程质量门禁/, stepCount, 'check.mjs 步数');
 expectCount('README.md', /当前覆盖 ([\d,]+) 步：/, stepCount, 'check.mjs 步数');
+/* T-13：新增三类锚点——e2e 用例声明数、体积余量、i18n 三项 */
+expectCount('docs/testing.md', /([\d,]+) 个 spec \/ ([\d,]+) 个用例/, e2eCaseCount, 'e2e 用例', 2);
+expectCount('docs/facts.md', /e2e 用例 \| ([\d,]+) 个声明/, e2eCaseCount, 'e2e 用例声明');
+expectCount('docs/facts.md', /体积余量 \| raw ([\d,]+) B \/ gzip ([\d,]+) B/, rawMargin, '体积余量 raw');
+expectCount('docs/facts.md', /体积余量 \| raw ([\d,]+) B \/ gzip ([\d,]+) B/, gzipMargin, '体积余量 gzip', 2);
+if (i18nData) {
+  expectCount('docs/facts.md', /覆盖率 ([\d.]+)% = [\d,]+ 次出现/, i18nData.coveragePct, 'i18n 覆盖率');
+  expectCount('docs/facts.md', /缺口 ([\d,]+) \/ UI 硬编码 ([\d,]+)/, i18nData.missing, 'i18n 缺口');
+  expectCount('docs/facts.md', /缺口 ([\d,]+) \/ UI 硬编码 ([\d,]+)/, i18nData.uiCopy, 'i18n UI 硬编码', 2);
+  expectCount('docs/facts.md', /已字典待接入 ([\d,]+)/, i18nData.uiInDict, 'i18n 已字典待接入');
+}
 
 if (docErrors.length) {
   console.error('❌ 文档计数与实测不一致（改数字请以实测为准）：');

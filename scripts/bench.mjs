@@ -431,7 +431,7 @@ function gateList(out) {
     { name: '符号库索引加载', value: out.symbolLoadMs, limit: 10, op: '≤', unit: 'ms' },
     { name: 'SVG 导入(199路径/≤64KB)', value: out.svgImportReachableMs, limit: 50, op: '≤', unit: 'ms' },
     { name: '视口裁剪率', value: out.culledRatio, limit: 0.6, op: '≥', unit: '' }
-  ].filter(g => !(out.ruleCheckBruteMs !== undefined && g.name === 'heapUsed'));
+  ];
 }
 
 function printHuman(out, rounds) {

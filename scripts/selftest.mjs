@@ -153,7 +153,7 @@ code += `\n;globalThis.__api = {
   SITE_ANNOT_SETTING_KEYS, siteAnnotSettingOn, setSiteAnnotSetting,
   typeDisplayName, populateSelects, objectMatchesFilter, filteredObjects,
   normalizeIcon, TYPE_ICONS, mergeTypes,
-  SCHEMA, SCHEMA_V1, isReadableSchema, touchFloor, commitChange, commitObjectEdit,
+  SCHEMA, SCHEMA_V1, isReadableSchema, touchFloor, commitChange, commitObjectEdit, finishCircleDraft,
   markDirty, MARK_DIRTY_PROFILES,
   dragChanged, dragChangedIds, sameSerializable, objectMovedFrom, cancelActiveDrag, stampObjects, stampObjectsIn, migrateRefsAndDelete,
   sanitizeObjects, sanitizeArcShape, sanitizeReport, safeId,
@@ -172,7 +172,7 @@ code += `\n;globalThis.__api = {
   getHandles, hitObject, hitOrderObjects, bumpZVersion, resizeShapeByHandle,
   get selectedIds(){ return selectedIds; },
   objectRows, objectRowsAll, buildExportRow, exportShapeSummary, exportParamText, xlsxExportTable,
-  effectiveVisible, isVisible, exportScope, isDelivered, setDelivered, deliveryGuard, pdfDrawObjectsFor, pdfPagePlan, pdfPagePixels,
+  effectiveVisible, isVisible, exportScope, isDelivered, setDelivered, deliveryGuard, exportPNG, exportSVG, exportDXF, pdfDrawObjectsFor, pdfPagePlan, pdfPagePixels,
   EXPORT_FIELD_DEFS, PDF_COLS, REPORT_LIST_COLS,
   formatNodeCoords, parseNodeCoords,
   rowsToObjectsPlan, pickTableSheet,
@@ -230,10 +230,10 @@ code += `\n;globalThis.__api = {
   applyLedgerCells, LEDGER_FIELDS,
   dimensionMeasure, BLIND_SPOT_FIELDS, buildBlindSpotGeoJson,
   csvCell: (v,d)=>csvCell(v,d),
-  formulaGuard, delimitedText, exportJSON,
+  formulaGuard, delimitedText, exportJSON, proposalCoverData,
   TABLE_COLUMNS,
   cameraFootprint, cameraPrefilterBox, pointInFootprint, regionPolygons, polygonBBox, analyzeCoverage, blindSpotRects, blindSpotRectArea, blindSpotArea,
-  doriMaxDistance, camFovOf, doriRows, DORI_LEVELS,
+  doriMaxDistance, camFovOf, doriRows, doriRingSpecs, DORI_LEVELS,
   optimizeCameraPlacement,
   defaultImageTransform, imageTransformOf, bgPixelToWorld, bgWorldToPixel,
   imageCornerWorld, imageWorldFrame, validImageTransform, imageHandleList, imageHandleDragTo,
@@ -250,12 +250,13 @@ code += `\n;globalThis.__api = {
   invalidateStatic, visibleWorldRect, sceneStaticKey, sceneStaticContentKey, panScrollDelta, dragDrawObjects,
   patchUnionRect, applyPatchRect,
   detectCapabilities, detectRuntimeCapabilities,
-  syncActiveFloor, switchFloorData, currentFloorName, currentFloor, floorObjectCount, floorSummaries, persistableState,
+  syncActiveFloor, switchFloorData, currentFloorName, currentFloor, floorObjectCount, floorSummaries,
   touchProjectUpdated,
   addFloor, deleteFloor,
   snapshotKey, snapshotIdOfKey, snapshotProjectData, snapshotAssetRefs, utf8Length, snapshotObjectIndex,
   snapshotIndexKey, snapshotIndexLoad, listSnapshots, pruneSnapshots, restoreSnapshotById, createSnapshot, sameJson,
   deleteSnapshot, deleteSnapshotsForProject,
+  get persistableState(){ return persistableState; }, set persistableState(fn){ persistableState=fn; },
   snapshotFloorMetas, diffSceneItems,
   objectDiffFields, diffCategoryOf, diffSnapshots, diffFieldLabel, diffValueText,
   DIFF_MOVE_KEYS, DIFF_IGNORE_KEYS, DIFF_FIELD_LABELS, DIFF_ITEM_MAX,
@@ -292,8 +293,11 @@ code += `\n;globalThis.__api = {
   setRescueHold, saveBlockState, writeRescueDraft, readRescueDraft, clearRescueDraft, RESCUE_KEY,
   leaseSaveBlocked, flushBeforeUnload, LS_KEY,
   directionalSnap, addGuideLine, removeLastGuideLine, clearGuideLines, guideLineList, guideEdges,
-  mergeProjectData, mergeTombstoneMap, sanitizeTombstones, markTombstone, TOMBSTONE_LIMIT, mergeProjectJSON, mergeBlankMissingTimestamps, mergeClampTimestamps, normalizeTimestamp,
+  mergeProjectData, mergeTombstoneMap, sanitizeTombstones, markTombstone, stampRestoreCommit, TOMBSTONE_LIMIT, mergeProjectJSON, mergeBlankMissingTimestamps, mergeClampTimestamps, normalizeTimestamp,
   CATALOG_SCHEMA, CATALOG_KEY, catalogValidate, catalogFromRows, importCatalog, catalogLoad,
+  CAMERA_CATALOG_SCHEMA, CAMERA_CATALOG_KEY, CAMERA_CATALOG_MAX, cameraCatalogValidate, cameraCatalogLoad, importCameraCatalog, cameraCatalogVersion, cameraCatalogItemOf, cameraCatalogFov, camFovEstimated, cameraCatalogWithout, cameraCatalogPanelHTML,
+  get cameraCatalogLoadError(){ return cameraCatalogLoadError; },
+  get currentCameraCatalog(){ return currentCameraCatalog; }, set currentCameraCatalog(v){ currentCameraCatalog=v; },
   get catalogLoadError(){ return catalogLoadError; },
   quoteTable, quoteAggregate, quoteColumns, QUOTE_FIELD_DEFS, delimitedFromTable, roundMoney, exportQuote,
   bwEst, BWC, BWR, BWS, BWD, wireStats, WGD,
@@ -555,6 +559,27 @@ await section("8. 表格导入规划与应用", async () => {
   const createdPoint = after.objects.find(o => o.kind === 'point' && o.x === 1 && o.y === 2);
   eq('新增点名称写入 text', createdPoint.text, '点位名称');
   eq('新增区域名称写入 text', o10.text, '区域名称');
+  /* T-08b：用户填写的「编号」必须成为对象名（否则导出→编辑→回填会提示编号不存在） */
+  eq('T-08b 新增点沿用编号', createdPoint.name, 'O0009');
+  eq('T-08b 新增区域沿用编号', o10.name, 'O0010');
+  /* T-08b：「显示」列导出 effectiveVisible；因图层隐藏导出的「否」不得写成对象级永久隐藏 */
+  st.layers[0].visible=false;
+  const hidePlan=api.rowsToObjectsPlan([header, row({ 编号:'O0001', 对象类型:'点设备', X:'8.5', Y:'9.2', 显示:'否' })]);
+  api.applyTableImport(hidePlan);
+  eq('T-08b 图层隐藏时导入「否」不改对象级 visible', after.objects.find(o=>o.name==='O0001').visible, true);
+  st.layers[0].visible=true;
+  api.applyTableImport(hidePlan);
+  eq('T-08b 图层可见时导入「否」生效', after.objects.find(o=>o.name==='O0001').visible, false);
+  /* T-08b：节点数超过 APP_LIMITS.SHAPE_POINTS_MAX 必须整行拒绝，不能落盘后被静默截断 */
+  const many='0,0;'+Array.from({length:10000},()=> '1,1').join(';');
+  const overPlan=api.rowsToObjectsPlan([header, row({ 编号:'O0100', 对象类型:'线段/折线', X:'0', Y:'0', 节点坐标:many })]);
+  ok('T-08b 超上限节点行被跳过（非严格模式告警）', overPlan.warnings.some(w=>w.includes('超过上限')));
+  eq('T-08b 超上限节点不产生新建', overPlan.creates.length, 0);
+  /* 严格模式（存在「操作」列）同一情形必须走 errors 通道，整批拒绝 */
+  const opHeader=['操作'].concat(C);
+  const overCells=opHeader.map(k=>k==='操作'?'新增':({ 编号:'O0101', 对象类型:'线段/折线', X:'0', Y:'0', 节点坐标:many })[k]??'');
+  const overStrict=api.rowsToObjectsPlan([opHeader, overCells]);
+  ok('T-08b 严格模式超上限节点行判错', overStrict.errors.some(e=>e.includes('超过上限'))&&overStrict.creates.length===0);
   const allEmpty = api.rowsToObjectsPlan([header, emptyRow]);
   eq('全空数据行跳过且不告警', [allEmpty.updates.length, allEmpty.creates.length, allEmpty.warnings.length], [0, 0, 0]);
   const noHeader = api.rowsToObjectsPlan([['foo', 'bar'], ['1', '2']]);
@@ -681,6 +706,62 @@ await section("8.1 B-08 原义：批量布点 + 条件批量替换（严格模�
   console.log('  [B-08] 500 行表格：规划 ' + (t1 - t0) + ' ms，应用 ' + (t2 - t1) + ' ms');
 }
 
+});
+
+/* T-02 圆/圆弧提交顺序（X-01）：commitChange 调用时刻，对象必须已在列表与快照里 ------ */
+await section("T-02 圆/圆弧提交顺序（X-01）", async () => {
+{
+  api.resetState();
+  api.state.objects.push(api.baseObject('point','point.marker',{x:1,y:1}));
+  const prevCommit=sandbox.commitChange, prevSwitch=sandbox.switchTab;
+  let atCommit=null, snapIds=null;
+  sandbox.switchTab=()=>{};
+  sandbox.commitChange=(msg)=>{
+    atCommit=api.state.objects.map(o=>o.id);
+    snapIds=(api.persistableState().objects||[]).map(o=>o.id);
+    return prevCommit(msg);
+  };
+  const o=api.finishCircleDraft({kind:'arcDraft',mode:'circle',points:[[0,0],[10,0]]});
+  sandbox.commitChange=prevCommit; sandbox.switchTab=prevSwitch;
+  ok('T-02-圆对象已创建', !!o && o.shape && o.shape.type==='circle');
+  ok('T-02-提交时新对象已在列表', !!atCommit && atCommit.includes(o.id));
+  ok('T-02-提交时刻的持久化快照含新 id', !!snapIds && snapIds.includes(o.id));
+  ok('T-02-z 值覆盖新对象且唯一', o.z===api.state.objects.indexOf(o)
+    && new Set(api.state.objects.map(x=>x.z)).size===api.state.objects.length);
+  api.resetState();
+}
+});
+
+/* T-07 快照回滚墓碑并集（D-01） ------------------------------------------------- */
+await section("T-07 快照回滚墓碑并集（D-01）", async () => {
+{
+  const t1='2026-11-01T00:00:00.000Z';
+  const prevOf=(tombstones=[])=>({meta:{},site:null,background:null,floors:[],objects:[],tombstones});
+  /* 快照后新增又删除：两侧 diff 都看不到，只剩 prev.tombstones */
+  api.resetState();
+  api.stampRestoreCommit(prevOf([{id:'GONE',kind:'object',deletedAt:t1}]));
+  ok('T-07-快照后新增又删除的墓碑并回', api.state.tombstones.some(t=>t.id==='GONE'));
+  /* 目标快照里仍存在、但回滚前已删除：恢复后保留对象，且打点必须晚于旧墓碑 */
+  api.resetState();
+  const o=api.baseObject('point','point.marker',{x:0,y:0});
+  api.state.objects.push(o);
+  api.stampRestoreCommit(prevOf([{id:o.id,kind:'object',deletedAt:t1}]));
+  ok('T-07-恢复对象不被旧墓碑带走', api.state.objects.some(x=>x.id===o.id));
+  ok('T-07-恢复对象打点晚于墓碑', String(o.updatedAt||'')>t1);
+  ok('T-07-恢复后墓碑仍保留', api.state.tombstones.some(t=>t.id===o.id));
+  /* 负控：tombstones 生效时，合并含该对象的旧离线副本不得复活 */
+  api.resetState();
+  api.stampRestoreCommit(prevOf([{id:'DEAD',kind:'object',deletedAt:t1}]));
+  const remote=api.persistableState();
+  const dead=api.baseObject('point','point.marker',{x:0,y:0});
+  dead.id='DEAD'; dead.updatedAt='2026-10-01T00:00:00.000Z';
+  remote.objects=[dead];
+  (remote.floors||[]).forEach(f=>{ if(f.id===remote.activeFloorId) f.objects=[dead]; });
+  remote.tombstones=[];
+  await api.mergeProjectJSON(remote,{history:false});
+  ok('T-07-合并旧副本不复活已删对象', !api.state.objects.some(x=>x.id==='DEAD'));
+  api.resetState();
+}
 });
 
 /* 9. 矢量场地模型 --------------------------------------------------------- */
@@ -1255,12 +1336,19 @@ await section("19. 区域基点：面板设置 (o.x,o.y) 与渲染/命中同基�
   api.applyField(field('x','-'),c,noop);
   eq('基点-半成品输入不写 state', c.x, -12.5);
 
-  /* 矩形：基点=第一角点；尺寸字段仍被钳为非负 */
+  /* 矩形：基点=第一角点；尺寸字段必须为正（T-D：0/负值会被载入清洗当成损坏对象丢弃） */
   const r=api.baseObject('rect','rect.area',{x:0,y:0,width:8,height:4});
   api.applyField(field('x',-3),r,noop);
   eq('基点-矩形负基点保留', r.x, -3);
   api.applyField(field('width',-9),r,noop);
-  eq('基点-矩形宽度仍非负', r.width, 0);
+  eq('尺寸-矩形宽度拒绝负值（恢复旧值）', r.width, 8);
+  const emptyW=field('width',''); api.applyField(emptyW,r,noop);
+  eq('尺寸-矩形宽度空输入不写 state', r.width, 8);
+  eq('尺寸-矩形宽度空输入恢复旧值', Number(emptyW.value), 8);
+  const pv=api.baseObject('rect','rect.area',{x:0,y:0,width:6,height:5});
+  pv.shape={type:'parallelogram',skew:20};
+  api.applyField(field('width',0),pv,noop);
+  eq('尺寸-平行四边形宽度 0 不写 state（避免重开被丢弃）', pv.width, 6);
 
   /* 基点修改不破坏形状对象引用（圆仍可正常换算面积） */
   approx('基点-移动后圆面积不变', api.shapeArea(c), 25*Math.PI, 1e-9);
@@ -2652,6 +2740,15 @@ await section("28.20 P2-01 交付过滤", async () => {
   api.setDelivered([a],false);
   ok('P2-01 取消交付删除键', !('publishState' in a.props));
   ok('P2-01 全无已交付时导出中止', api.deliveryGuard()===false);
+  /* T-08a：PNG/SVG/DXF 与 CSV/XLSX/PDF 同口径，零交付不得产出空文件 */
+  let t08Dl=0, t08Toast=0;
+  const t08odl=sandbox.downloadBlob, t08ot=sandbox.toast;
+  sandbox.downloadBlob=()=>{ t08Dl++; };
+  sandbox.toast=(m)=>{ if(String(m).includes('没有已交付')) t08Toast++; };
+  api.exportPNG(); api.exportSVG(); api.exportDXF();
+  eq('T-08a 零交付 PNG/SVG/DXF 均不产出文件', t08Dl, 0);
+  eq('T-08a 零交付三种导出均给出同一提示', t08Toast, 3);
+  sandbox.downloadBlob=t08odl; sandbox.toast=t08ot;
   st.settings.exportOnlyDelivered=false;
   ok('P2-01 关闭过滤后导出放行', api.deliveryGuard()===true);
 }
@@ -4552,6 +4649,58 @@ await section("39. 仿射校准：像素↔世界映射 / 相似与完整仿射�
     eq('N-12-变换摘要暴露降级项', sumDeg.degraded.length===1?sumDeg.degraded[0].code:null, 'sector-affine');
   }
 
+  /* T-09 X-10：镜像仿射（det<0）——圆弧/扇形朝向按反射轴映射，矩形/椭圆保持精确 */
+  {
+    const mir=[-2,0,0,0,2,0];                          /* 关于 y 轴镜像 + ×2 */
+    const mirObl=[1,Math.sqrt(3),0,Math.sqrt(3),-1,0]; /* 反射轴 30° + ×2 */
+    const key=p=>p.map(n=>Math.round(n*1e6)/1e6).join(',');
+    const sameSet=(a,b)=>a.map(key).sort().join('|')===b.map(key).sort().join('|');
+    const mapPts=(pts,M)=>pts.map(p=>api.affApply(M,p));
+    approx('T-09 镜像y轴反射角', api.affineLinearSummary(mir).mirrorDeg, 90, 1e-9);
+    approx('T-09 镜像x轴反射角', api.affineLinearSummary([1,0,0,0,-1,0]).mirrorDeg, 0, 1e-9);
+    approx('T-09 斜轴30°反射角', api.affineLinearSummary(mirObl).mirrorDeg, 30, 1e-9);
+    /* ① 矩形：四角与逐点映射一致，角度 180−30 */
+    const ro=api.baseObject('rect','rect.area',{x:10,y:5,width:4,height:3,angle:30});
+    const roWant=mapPts(api.shapeWorldPoints(ro),mir);
+    api.migrateObjectsByAffine([ro],mir);
+    approx('T-09 矩形镜像角度', ro.angle, 150, 1e-9);
+    ok('T-09 矩形四角与映射一致', sameSet(api.shapeWorldPoints(ro),roWant));
+    /* ② 椭圆：采样点与映射一致，类型不变 */
+    const eo=api.baseObject('rect','rect.area',{x:5,y:3,angle:10,shape:{type:'ellipse',rx:4,ry:2}});
+    const eoWant=mapPts(api.shapeWorldPoints(eo),mir);
+    api.migrateObjectsByAffine([eo],mir);
+    eq('T-09 椭圆镜像后仍为椭圆', eo.shape.type, 'ellipse');
+    ok('T-09 椭圆采样点与映射一致', sameSet(api.shapeWorldPoints(eo),eoWant));
+    /* ③ 圆弧（y 轴镜像）：a0'=2φ−a1=100，张角 60，弧上采样点与映射一致 */
+    const ao=api.baseObject('arc','arc.builtin',{x:2,y:1,shape:{type:'arc',r:5,a0:20,a1:80}});
+    const aoWant=mapPts(api.arcWorldPoints(ao,36),mir);
+    const aout={degraded:[]};
+    api.migrateObjectsByAffine([ao],mir,aout);
+    approx('T-09 圆弧镜像起始角', ao.shape.a0, 100, 1e-9);
+    approx('T-09 圆弧镜像张角', api.arcSweep(ao.shape), 60, 1e-9);
+    eq('T-09 圆弧相似镜像无降级', aout.degraded.length, 0);
+    ok('T-09 圆弧采样点与映射一致', sameSet(api.arcWorldPoints(ao,36),aoWant));
+    /* ④ 扇形（斜反射轴 30°）：a0'=60−80→340、a1'=60−10=50，轮廓与映射一致 */
+    const so2=api.baseObject('rect','rect.area',{x:0,y:0,shape:{type:'sector',r:4,a0:10,a1:80}});
+    const soWant=mapPts(api.shapeWorldPoints(so2),mirObl);
+    const sout={degraded:[]};
+    api.migrateObjectsByAffine([so2],mirObl,sout);
+    approx('T-09 扇形斜轴镜像起始角', so2.shape.a0, 340, 1e-9);
+    approx('T-09 扇形斜轴镜像终止角', so2.shape.a1, 50, 1e-9);
+    eq('T-09 扇形相似镜像无降级', sout.degraded.length, 0);
+    ok('T-09 扇形采样点与映射一致', sameSet(api.shapeWorldPoints(so2),soWant));
+    /* ⑤ 非相似 det<0：方向按反射轴映射，但必须标降级（不得静默宣称精确） */
+    const na=api.baseObject('arc','arc.builtin',{x:0,y:0,shape:{type:'arc',r:4,a0:10,a1:80}});
+    const nout={degraded:[]};
+    api.migrateObjectsByAffine([na],[1,0,0,0,-2,0],nout);
+    approx('T-09 非相似镜像圆弧起始角按反射轴', na.shape.a0, 280, 1e-9);
+    eq('T-09 非相似镜像圆弧降级标记', nout.degraded.length===1?nout.degraded[0].code:null, 'arc-affine');
+    /* ⑥ 点位图标角度镜像（旧实现 det<0 时角度原地不动） */
+    const pp=api.baseObject('point','point.camera',{x:1,y:2,angle:30});
+    api.migrateObjectsByAffine([pp],mir);
+    approx('T-09 点位图标角度镜像', pp.angle, 150, 1e-9);
+  }
+
   /* 39.10 N-13：跨 0° 扇形画布/SVG/控制点共用同一归一化区间 */
   {
     const r1=api.sectorArcRange({a0:350,a1:20});
@@ -5736,23 +5885,30 @@ await section("47. 分层渲染：视口裁剪矩形与静态层缓存签名", a
   ok('缓存-视口变化使签名失效', api.sceneStaticKey({zoom:2,panX:0,panY:0},dims,800,600)!==k1);
   api.invalidateStatic();
   ok('缓存-显式作废使签名失效', api.sceneStaticKey(v,dims,800,600)!==k1);
+  /* T-11：旧断言在 state.objects 为空时 add('X1')，lodSelectedSig() 恒空 → 恒真。
+     先放一个真实、且不会被 LOD 隐藏的尺寸对象（高 40 > LABEL_LOD_NAME_PX=18）。 */
+  const selObj=api.baseObject('rect','rect.area',{name:'SEL',x:0,y:0,width:100,height:40,angle:0});
+  api.state.objects=[selObj]; api.syncActiveFloor(); api.invalidateStatic();
   const k2=api.sceneStaticKey(v,dims,800,600);
-  api.selectedIds.add('X1');
+  api.selectedIds.add(selObj.id);
   eq('缓存-选择集变化不再使签名失效（N-23）', api.sceneStaticKey(v,dims,800,600), k2);
-  api.setDrag({type:'move',moved:false,originals:new Map([['X1',{}]])});
+  api.setDrag({type:'move',moved:false,originals:new Map([[selObj.id,{}]])});
   eq('缓存-拖动未越2px阈值不排除静态层', api.sceneStaticKey(v,dims,800,600), k2);
-  api.setDrag({type:'move',moved:true,originals:new Map([['X1',{}]])});
+  api.setDrag({type:'move',moved:true,originals:new Map([[selObj.id,{}]])});
   ok('缓存-拖动越阈值后排除对象使签名失效', api.sceneStaticKey(v,dims,800,600)!==k2);
-  ok('缓存-拖拽集合稳定时签名稳定', api.sceneStaticKey(v,dims,800,600)===api.sceneStaticKey(v,dims,800,600));
-  api.setDrag({type:'node',id:'X1',handle:{index:0},dirty:false});
+  /* T-11：旧断言是同参纯函数自比较（恒真）。改为「拖拽集合扩大 → 签名必须变」。 */
+  const kDragOne=api.sceneStaticKey(v,dims,800,600);
+  api.setDrag({type:'move',moved:true,originals:new Map([[selObj.id,{}],['SEL2',{}]])});
+  ok('缓存-拖拽集合扩大使签名失效（T-11）', api.sceneStaticKey(v,dims,800,600)!==kDragOne);
+  api.setDrag({type:'node',id:selObj.id,handle:{index:0},dirty:false});
   eq('缓存-控制点未改形不排除静态层', api.sceneStaticKey(v,dims,800,600), k2);
-  api.setDrag({type:'node',id:'X1',handle:{index:0},dirty:true});
+  api.setDrag({type:'node',id:selObj.id,handle:{index:0},dirty:true});
   ok('缓存-控制点改形后排除对象使签名失效', api.sceneStaticKey(v,dims,800,600)!==k2);
   api.setDrag(null);
   eq('缓存-结束拖拽后恢复包含全部对象', api.sceneStaticKey(v,dims,800,600), k2);
 
   /* E6：旧断言用不存在的 id，lodSelectedSig() 恒空；这里用真实 LOD 对象验证「选中即豁免」 */
-  api.selectedIds.delete('X1');
+  api.selectedIds.delete(selObj.id);
   const lodObj=api.baseObject('rect','rect.area',{name:'LOD',x:0,y:0,width:100,height:10,angle:0});
   api.state.objects=[lodObj]; api.syncActiveFloor(); api.invalidateStatic();
   const kLod=api.sceneStaticKey(v,dims,800,600);
@@ -6008,13 +6164,18 @@ await section("48.1 覆盖率口径 v3：与缩放无关、面积同源、隐藏
   approx('覆盖口径v3-优化器基准覆盖率=面板覆盖率', optBase.beforeRatio, sameCov.ratio, 1e-12);
   ok('覆盖口径v3-优化器提升不降低', optBase.afterRatio>=optBase.beforeRatio-1e-12);
 
-  /* 优化器搜索耗时实测（记录用，不设硬阈值） */
+  /* T-11：旧断言 optMs>=0 恒真，改为优化器功能判据；耗时只记录不设阈值 */
   api.resetState();
   api.state.objects.push(api.baseObject('rect','rect.area',{name:'OPT',x:0,y:0,width:100,height:100}));
   const optT0=Date.now();
-  api.optimizeCameraPlacement(api.state,{phys:30,fov:90,targetRatio:.9,maxAdd:2,grid:10,targetCells:2500});
+  const optRes=api.optimizeCameraPlacement(api.state,{phys:30,fov:90,targetRatio:.9,maxAdd:2,grid:10,targetCells:2500});
   const optMs=Date.now()-optT0;
-  ok('覆盖口径v3-优化器搜索耗时实测 '+optMs+'ms（Node 桩，仅记录）', optMs>=0);
+  eq('覆盖口径v3-优化器按 maxAdd 上限给出建议', optRes.suggestions.length, 2);
+  ok('覆盖口径v3-每条建议都有正增益且覆盖率单调上升',
+    optRes.suggestions.every(s=>s.gain>0&&s.ratioAfter>optRes.beforeRatio)
+    && optRes.afterRatio>optRes.beforeRatio);
+  ok('覆盖口径v3-建议落点落在场地包围盒内',
+    optRes.suggestions.every(s=>s.x>=0&&s.x<=100&&s.y>=0&&s.y<=100&&s.phys===30&&s.fov===90));
   console.log('  [N-20] 5000×5000m 覆盖率分析 ' + hugeMs + ' ms；优化器搜索 ' + optMs + ' ms（Node 桩）');
   api.resetState();
 }
@@ -6095,9 +6256,11 @@ await section("49. 运行环境能力探测：file:// 与 IDB/SW/Blob 缺失时�
 /* 50. 解析器加固：ZIP/XLSX/DXF/PDF 的输入上限与畸形样例 ---------------------- */
 await section("50. 解析器加固：ZIP/XLSX/DXF/PDF 的输入上限与畸形样例", async () => {
 asyncSuites.push((async()=>{
+  /* T-11：旧实现 re 缺省时自动判真（漏传正则即静默通过），改为缺正则硬失败 */
   const rejects=async(name,promise,re)=>{
+    if(!re) { ok(name+'（缺少期望错误判据）',false); return; }
     try{ await promise; ok(name+'（未抛错）',false); }
-    catch(e){ ok(name+(re?`（${e.message}）`:''),re?re.test(e.message):true); }
+    catch(e){ ok(name+(re?`（${e.message}）`:''),re.test(e.message)); }
   };
 
   /* ---- ZIP ---- */
@@ -6933,16 +7096,19 @@ await section("57. 插件注册点：导出器 / 导入器注册、校验、查�
   eq('B9-注册类型标记落盘', dirtyKinds[dirtyKinds.length-1], 'settings');
   ok('B9-类型进入可持久化工程', api.persistableState().objectTypes.some(t=>t.id==='plugin.ptz'));
   const pt=PP.listPluginTypes()[0];
-  eq('插件-类型写入内置表', api.BUILTIN_TYPES.filter(t=>t.id==='plugin.ptz').length, 1);
+  /* T-12：插件类型只进当前工程，绝不并入全局内置表（旧实现写 BUILTIN_TYPES → 跨工程泄漏） */
+  eq('T-12-插件类型不写入全局内置表', api.BUILTIN_TYPES.filter(t=>t.id==='plugin.ptz').length, 0);
   eq('插件-类型写入当前工程', api.state.objectTypes.filter(t=>t.id==='plugin.ptz').length, 1);
   ok('插件-类型标记为非内置', pt&&pt.builtin===false&&pt.plugin===true);
   eq('插件-扇形视场规范化', pt.fov, 360);
   eq('插件-图元路径保留', pt.symbol.length, 1);
   eq('插件-图元 viewBox 保留', pt.symbolViewBox.w, 24);
   approx('插件-默认样式填充', pt.defaultStyle.fillAlpha, .2, 1e-9);
-  ok('插件-新工程自带插件类型', api.createInitialState().objectTypes.some(t=>t.id==='plugin.ptz'));
+  ok('T-12-当前工程仍保留插件类型', api.persistableState().objectTypes.some(t=>t.id==='plugin.ptz'));
+  /* T-12：新工程与载入的其它工程都不得携带该类型（migrateProject 会替换现场，故先断言当前工程） */
+  ok('T-12-新工程不携带插件类型（不跨工程泄漏）', !api.createInitialState().objectTypes.some(t=>t.id==='plugin.ptz'));
   const withPlugin=api.migrateProject({schema:'offline-drawing-annotation/v1'});
-  ok('插件-载入工程自带插件类型', withPlugin.objectTypes.some(t=>t.id==='plugin.ptz'));
+  ok('T-12-载入其它工程不携带插件类型', !withPlugin.objectTypes.some(t=>t.id==='plugin.ptz'));
   api.resetState();
 
   const throws=f=>{ try{ f(); return false; }catch(e){ return true; } };
@@ -6972,16 +7138,21 @@ await section("57. 插件注册点：导出器 / 导入器注册、校验、查�
   api.importViaPlugin(PP.findImporter('CTX'),{name:'x.ctx'});
   ok('插件-导入上下文含实时状态', !!importCtx&&importCtx.state===api.state);
   ok('插件-导入上下文含提交函数', !!importCtx&&typeof importCtx.commitChange==='function');
+  /* T-12：导入器 ctx 补齐 projectName / site（与沙箱导入器输入对齐） */
+  eq('T-12-导入上下文含工程名', importCtx&&importCtx.projectName, api.state.meta.name);
+  ok('T-12-导入上下文含场地描述', !!importCtx&&importCtx.site===api.siteDescription());
   PP.unregisterImporter('ctx');
 
   api.resetState();
   api.state.objects=[api.baseObject('point','plugin.ptz',{name:'P',x:1,y:1})];
   ok('插件-使用中的类型拒绝注销', !PP.unregisterObjectType('plugin.ptz'));
-  ok('插件-使用中的类型仍保留', api.state.objectTypes.some(t=>t.id==='plugin.ptz'));
+  /* T-12：新建工程不再从全局表继承插件类型，registry 里仍保留该类型（被使用中，故未注销） */
+  ok('插件-使用中的类型仍保留在注册表', PP.listPluginTypes().some(t=>t.id==='plugin.ptz'));
   api.resetState();
   ok('插件-未使用时可注销类型', PP.unregisterObjectType('plugin.ptz'));
   eq('B9-注销类型标记落盘', dirtyKinds[dirtyKinds.length-1], 'settings');
-  eq('插件-注销后内置表移除', api.BUILTIN_TYPES.filter(t=>t.id==='plugin.ptz').length, 0);
+  /* T-12：插件类型从不在内置表里，注销前后长度必须一致（旧断言「内置表移除」已无对象，改为守不变） */
+  eq('T-12-注销不触碰全局内置表', api.BUILTIN_TYPES.length, typeBase);
   eq('插件-注销后当前工程移除', api.state.objectTypes.filter(t=>t.id==='plugin.ptz').length, 0);
   ok('插件-内置类型不可注销', !PP.unregisterObjectType('point.marker'));
   ok('插件-注销第二个插件类型', PP.unregisterObjectType('plugin.zone'));
@@ -10117,6 +10288,13 @@ await section("75.7f G5 本地只读：写入入口拒绝 / 负向不变 / 协�
   ok('G5-被拒有可见提示且写明仅锁本端', msgs.some(m=>m.k==='warn'&&/^本地只读/.test(m.m||'')&&/仅锁本端编辑/.test(m.m)&&/对端仍可改/.test(m.m)));
   ok('G5-只读仍可读测量（3-4-5=5 m）', api.objectLength({kind:'line',points:[[0,0],[3,4]]})===5);
 
+  /* T-C：快照/插件类型属于写入口，只读态必须拒绝且不落盘 */
+  eq('G5-只读拒绝生成快照', await api.createSnapshot(), null);
+  eq('G5-只读拒绝删除快照', await api.deleteSnapshot('P-RO','S-RO'), false);
+  eq('G5-只读拒绝注册插件类型', api.PlotPin.registerObjectType({id:'ro.test',kind:'point',name:'RO'}), false);
+  eq('G5-只读拒绝移除插件类型', api.PlotPin.unregisterObjectType('ro.test'), false);
+  eq('G5-T-C 未触发额外落盘', saves, 0);
+
   /* 协作对端旁路：远端应用照常入栈并直落盘，不被本地只读吞掉 */
   eq('G5-协作远端 pushHistory 旁路可用', api.pushHistory(true), true);
   eq('G5-旁路入栈 +1', api.history.past.length, past0+1);
@@ -10581,6 +10759,33 @@ await section("R-03/R-05 救援保存与串行写", async () => {
   /* R-04 配套：没有待保存内容时关闭页面不再重复写草稿，避免"空草稿"压过工程库里的完整工程 */
   eq('R-05-无待保存内容时关闭页面不重复落盘', api.flushBeforeUnload(), false);
   eq('R-05-无待保存内容时不写兜底草稿', sandbox.localStorage.getItem(api.LS_KEY), null);
+  /* T-B：卸载写必须走新鲜度守卫并推进序号，防止在途旧保存覆盖、失败被静默吞掉 */
+  const prevGuarded=api.idbPutCurrentAndProjectGuarded;
+  let unloadWrites=0;
+  api.idbPutCurrentAndProjectGuarded=async()=>{ unloadWrites++; return {stale:false}; };
+  api.scheduleSave();
+  const seqBefore=api.saveState.saveSeq;
+  eq('R-05/T-B 有 pending 时卸载写返回 true', api.flushBeforeUnload(), true);
+  await new Promise(r=>setTimeout(r,0));
+  eq('R-05/T-B 卸载写走新鲜度守卫', unloadWrites, 1);
+  eq('R-05/T-B 卸载写推进保存序号', api.saveState.saveSeq, seqBefore+1);
+  api.idbPutCurrentAndProjectGuarded=prevGuarded;
+  /* T-03：无 pending 时必须短路，不得调用 persistableState（A6 的真正验收） */
+  const prevPersist=api.persistableState;
+  let clones=0;
+  api.persistableState=function(){ clones++; return prevPersist.apply(null,arguments); };
+  eq('R-05/T-03 无 pending 时卸载不落盘', api.flushBeforeUnload(), false);
+  eq('R-05/T-03 无 pending 时不克隆工程', clones, 0);
+  /* T-03：库内副本更新（stale）时不得推进 lastSavedSeq —— 旧现场不能覆盖新现场 */
+  let staleCalls=0;
+  const seqBeforeStale=api.saveState.lastSavedSeq;
+  api.idbPutCurrentAndProjectGuarded=async()=>{ staleCalls++; return {stale:true}; };
+  api.scheduleSave();
+  eq('R-05/T-03 stale 场景卸载仍走守卫', api.flushBeforeUnload(), true);
+  await new Promise(r=>setTimeout(r,0));
+  eq('R-05/T-03 stale 时守卫被调用', staleCalls, 1);
+  eq('R-05/T-03 stale 时不推进 lastSavedSeq', api.saveState.lastSavedSeq, seqBeforeStale);
+  api.persistableState=prevPersist;
   api.idbPutCurrentAndProjectGuarded=prevPut;
   api.state.meta.projectId=prevId;
   api.resetState();
@@ -11652,8 +11857,102 @@ await section("C-01 层间依赖钩子：必需装配缺失必须可见", async 
 }
 });
 
-/* ---------------- 结果汇总 ---------------- */
-if (listOnly) {
+/* T-14 片1：相机目录数据包只做「格式 + 导入通道 + 校验」，不内置任何厂商数据 */
+await section("76. T-14 相机目录数据包：格式校验与导入通道", async () => {
+{
+  const good = { schema:'plotpin-camera-catalog/v1', items:[
+    { vendor:' 示例厂商 ', model:'M-1', sensorWidthMm:5.6, sensorHeightMm:3.1, widthPx:1920, heightPx:1080, focalMm:4, category:'枪机', mount:'M12', price:999 },
+    { vendor:'示例厂商', model:'M-2', sensorWidthMm:7.4, sensorHeightMm:5.6, fov:90 }
+  ] };
+  const cat = api.cameraCatalogValidate(good);
+  eq('相机目录-schema 保留', cat.schema, api.CAMERA_CATALOG_SCHEMA);
+  eq('相机目录-型号数', cat.items.length, 2);
+  eq('相机目录-厂商去空白', cat.items[0].vendor, '示例厂商');
+  eq('相机目录-传感器/焦距保留', [cat.items[0].sensorWidthMm, cat.items[0].focalMm], [5.6, 4]);
+  ok('相机目录-未登记字段被剥离', cat.items[0].price === undefined);
+  ok('相机目录-缺分辨率时不下发像素字段', cat.items[1].widthPx === undefined);
+  eq('相机目录-版本指纹稳定', api.cameraCatalogVersion.call(null), 'none');
+
+  /* 非法数据包逐项判红（空目录与非法条目都必须抛错，且消息含定位） */
+  const bad = (r, part) => { try { api.cameraCatalogValidate(r); return false; } catch(e) { return String(e.message).includes(part); } };
+  ok('相机目录-拒绝非对象根', bad(null, 'root'));
+  ok('相机目录-拒绝 schema 错误', bad({ schema:'x', items:[] }, 'schema'));
+  ok('相机目录-拒绝空 items（空目录判红）', bad({ schema:'plotpin-camera-catalog/v1', items:[] }, 'items empty'));
+  ok('相机目录-拒绝超上限', bad({ schema:'plotpin-camera-catalog/v1', items:Array.from({ length:api.CAMERA_CATALOG_MAX + 1 }, () => ({ vendor:'A', model:'B', sensorWidthMm:5, sensorHeightMm:4, fov:90 })) }, 'items>'));
+  ok('相机目录-拒绝缺厂商/型号', bad({ schema:'plotpin-camera-catalog/v1', items:[{ vendor:' ', model:'B', sensorWidthMm:5, sensorHeightMm:4, fov:90 }] }, 'vendor/model'));
+  ok('相机目录-拒绝传感器为 0', bad({ schema:'plotpin-camera-catalog/v1', items:[{ vendor:'A', model:'B', sensorWidthMm:0, sensorHeightMm:4, fov:90 }] }, 'sensor'));
+  ok('相机目录-拒绝分辨率只给一边', bad({ schema:'plotpin-camera-catalog/v1', items:[{ vendor:'A', model:'B', sensorWidthMm:5, sensorHeightMm:4, widthPx:1920, fov:90 }] }, 'pair'));
+  ok('相机目录-拒绝焦距与视场角都缺', bad({ schema:'plotpin-camera-catalog/v1', items:[{ vendor:'A', model:'B', sensorWidthMm:5, sensorHeightMm:4 }] }, 'focalMm or fov'));
+  ok('相机目录-拒绝重复厂商型号', bad({ schema:'plotpin-camera-catalog/v1', items:[
+    { vendor:'A', model:'B', sensorWidthMm:5, sensorHeightMm:4, fov:90 },
+    { vendor:'A', model:'B', sensorWidthMm:5, sensorHeightMm:4, fov:60 }
+  ] }, 'dup'));
+
+  /* 导入通道：校验通过才落库；校验失败不调用写入（当前目录不被覆盖） */
+  let writes = 0, saved = null;
+  const before = api.currentCameraCatalog;
+  const imported = await api.importCameraCatalog(cat, async x => { writes++; saved = x; });
+  eq('相机目录-导入后落库一次', writes, 1);
+  eq('相机目录-落库内容为校验后对象', saved && saved.items.length, 2);
+  eq('相机目录-导入后当前目录生效', api.currentCameraCatalog, imported);
+  ok('相机目录-版本指纹可追溯', /^c[0-9a-f]{8}$/.test(api.cameraCatalogVersion()));
+  let failedWrites = 0;
+  try { await api.importCameraCatalog({ schema:'plotpin-camera-catalog/v1', items:[] }, async () => { failedWrites++; }); } catch(_) {}
+  eq('相机目录-校验失败不落库', failedWrites, 0);
+  eq('相机目录-校验失败不覆盖当前目录', api.currentCameraCatalog, imported);
+  ok('相机目录-导入失败不污染损坏原因', api.cameraCatalogLoadError === '');
+
+  /* T-14 片2：焦距/传感器换算张角，层级为 对象 camFov → 目录换算 → 目录 fov → 类型 fov */
+  const camObj = { props:{ vendor:'示例厂商', model:'M-1' } };
+  approx('相机目录-按焦距换算水平张角（2·atan(w/2f)）', api.camFovOf(camObj), 69.98, .01);
+  ok('相机目录-能换算时不算估算', api.camFovEstimated(camObj) === false);
+  approx('相机目录-仅型号唯一时也命中', api.camFovOf({ props:{ model:'M-2' } }), 90, 1e-9);
+  ok('相机目录-缺焦距回退目录 fov 标估算', api.camFovEstimated({ props:{ model:'M-2' } }) === true);
+  eq('相机目录-对象级 camFov 优先于目录', api.camFovOf({ props:{ vendor:'示例厂商', model:'M-1', camFov:45 } }), 45);
+  ok('相机目录-目录未命中回落类型 fov 标估算', api.camFovEstimated({ typeId:'point.camera', props:{} }) === true);
+  eq('相机目录-目录未命中不影响类型 fov', api.camFovOf({ typeId:'point.camera', props:{} }), 90);
+  ok('相机目录-DORI 行带估算标记', api.doriRows({ id:'x', name:'C', typeId:'point.camera', props:{ model:'M-2', camResPx:1920 } }).estimated === true);
+  ok('相机目录-DORI 行按目录换算后不标估算', api.doriRows({ id:'y', name:'C', typeId:'point.camera', props:{ vendor:'示例厂商', model:'M-1', camResPx:1920 } }).estimated === false);
+
+  /* T-14 片3：DORI 四环只从 doriRows 派生绘制数据；方形/杆型/图标点一律不画环 */
+  const secCam = { id:'ring1', name:'C', typeId:'point.camera', x:1, y:2, angle:30, props:{ camResPx:1920, camFov:90 } };
+  const ringSpecs = api.doriRingSpecs(secCam);
+  eq('DORI 环-扇形产出一组', ringSpecs.length, 1);
+  eq('DORI 环-四级按阈值顺序', ringSpecs[0].levels.map(l => l.key).join(','), 'detect,observe,recognize,identify');
+  ok('DORI 环-距离随等级递减且为正', ringSpecs[0].levels[0].m > ringSpecs[0].levels[3].m && ringSpecs[0].levels[3].m > 0);
+  eq('DORI 环-距离与 doriRows 同源', ringSpecs[0].levels.map(l => l.m).join(','),
+    api.doriRows(secCam).levels.filter(m => m > 0).join(','));
+  eq('DORI 环-扇形跨度为对象张角', ringSpecs[0].fov, 90);
+  eq('DORI 环-圆形按整圆绘制', api.doriRingSpecs({ typeId:'point.dome', x:0, y:0, props:{ camResPx:1920, camFov:90 } })[0].fov, 360);
+  eq('DORI 环-缺分辨率不画', api.doriRingSpecs({ typeId:'point.camera', x:0, y:0, props:{} }).length, 0);
+  eq('DORI 环-方形覆盖不画', api.doriRingSpecs({ typeId:'point.charger', x:0, y:0, props:{ camResPx:1920, camFov:90 } }).length, 0);
+  eq('DORI 环-图标点不画', api.doriRingSpecs({ typeId:'point.marker', x:0, y:0, props:{ camResPx:1920, camFov:90 } }).length, 0);
+
+  /* T-14 片4：提案封面数据必须与「可导出对象」同源，跨楼层汇总不得另立口径 */
+  const coverObjs = (api.state.floors || []).flatMap(f => f.objects || []).filter(o => api.exportScope(o, 'draw'));
+  const cover = api.proposalCoverData();
+  eq('提案封面-对象总数与可导出对象同源', cover.count, coverObjs.length);
+  approx('提案封面-总长与对象求和一致', cover.len, coverObjs.reduce((s,o) => s + api.objectLength(o), 0), 1e-6);
+  approx('提案封面-面积与对象求和一致', cover.area, coverObjs.reduce((s,o) => s + api.objectArea(o), 0), 1e-6);
+
+  /* T-14 片5：逐条移除纯函数与面板空态/列表 */
+  const twoItems = { schema:api.CAMERA_CATALOG_SCHEMA, items:cat.items.slice(0,2) };
+  const oneItem = api.cameraCatalogWithout(twoItems, 1);
+  eq('相机目录-移除一项后剩一项', oneItem.items.length, 1);
+  eq('相机目录-移除的是指定下标', oneItem.items[0].model, 'M-1');
+  ok('相机目录-删空返回 null（调用方清键）', api.cameraCatalogWithout(oneItem, 0) === null);
+  ok('相机目录-非法下标返回原目录', api.cameraCatalogWithout(twoItems, 9) === twoItems);
+  api.currentCameraCatalog = null;
+  const emptyPanel = api.cameraCatalogPanelHTML();
+  ok('相机目录面板-空态提示与导入入口', emptyPanel.includes('未导入相机目录') && emptyPanel.includes('cameraCatalogImportBtn'));
+  api.currentCameraCatalog = twoItems;
+  const listPanel = api.cameraCatalogPanelHTML();
+  ok('相机目录面板-列出型号与删除按钮', listPanel.includes('M-1') && listPanel.includes('data-cam-del="0"'));
+  api.currentCameraCatalog = before;
+}
+});
+
+/* ---------------- 结果汇总 ---------------- */if (listOnly) {
   console.log(`共 ${sectionNames.length} 个分区（--filter=<regex> 选择执行）：`);
   sectionNames.forEach((n, i) => console.log(`  ${String(i + 1).padStart(3, ' ')}. ${n}`));
   process.exit(0);

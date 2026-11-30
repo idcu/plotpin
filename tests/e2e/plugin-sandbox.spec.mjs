@@ -158,6 +158,26 @@ test('无限循环（加载期）：≤2s 超时终止，主线程不被拖死',
   await drawPoint(page);
 });
 
+test('T-12 调用期超时只终止本次调用，不禁用插件并给出可见提示', async ({ page }) => {
+  await openApp(page);
+  const r = await loadPlugin(page, {
+    id: 'demo.hang',
+    apiVersion: '1.0',
+    capabilities: ['export'],
+    code: 'PlotPin.registerExporter({id:"hang",label:"Hang",ext:".txt",run:function(){ while(true){} }});'
+  });
+  expect(r.ok).toBe(true);
+  const t0 = Date.now();
+  const result = await page.evaluate(() => window.exportViaPlugin('hang'));
+  expect(Date.now() - t0).toBeLessThan(4000);
+  expect(result.ok).toBe(false);
+  expect(result.timeout).toBe(true);
+  const rec = await pluginRecord(page, 'demo.hang');
+  expect(rec.status).toBe('active');   /* 旧实现会 disable 整插件 */
+  await expect.poll(() => page.evaluate(() => document.body.innerText.includes('插件调用超时'))).toBe(true);
+  await page.evaluate(() => window.PlotPin.unloadPlugin('demo.hang'));
+});
+
 test('导出器抛异常：主工程不回退，插件禁用并带上异常原因', async ({ page }) => {
   await openApp(page);
   const r = await loadPlugin(page, {
