@@ -75,8 +75,8 @@
 | 编号 | 级别 | 位置 | 现象 | 影响 | 对应任务卡 | 复核状态 |
 |---|---|---|---|---|---|---|
 | D-01 | P1 | `js/core/snapshot.js:164-173` + `js/core/persistence.js:327-343` | 快照回滚用快照墓碑整体替换当前集合，`stampRestoreCommit` 只补 diff 的 removed | 「快照后创建又删除」的对象墓碑永久丢失，合并离线副本会复活 | T-07 | 子审计结论 |
-| D-02 | P1 | `js/core/persistence.js:1032-1034` | IDB 已写成功后 `localStorage.setItem` 抛错落入 catch，被报「存储空间不足」且 `lastSavedSeq` 不推进 | 假失败提示 + 重复保存 | 未排卡（随 T-03 复核） | 主审已复核 |
-| D-03 | P1 | `js/core/persistence.js:562-576` + `:1024-1031` | `flushPendingSave` 只把异常当失败；`saveOnce` 的 stale 分支返回 false 不抛错 | 切工程时旧编辑只留 localStorage 兜底 | 未排卡（随 T-03 复核） | 子审计结论 |
+| D-02 | P1 | `js/core/persistence.js:1032-1034` | IDB 已写成功后 `localStorage.setItem` 抛错落入 catch，被报「存储空间不足」且 `lastSavedSeq` 不推进 | 假失败提示 + 重复保存 | 本次收口 | 已修：设置镜像失败不再影响落盘成功判定 |
+| D-03 | P1 | `js/core/persistence.js:562-576` + `:1024-1031` | `flushPendingSave` 只把异常当失败；`saveOnce` 的 stale 分支返回 false 不抛错 | 切工程时旧编辑只留 localStorage 兜底 | 本次收口 | 已修：stale 分支阻断切工程并提示 |
 | D-04 | P1 | `js/features/io-export.js:1182-1184,1210` | 打印报告「统计摘要」用 `state.objects` 全量计数，清单用 `reportObjects()`（`exportScope`） | 同页数字与行数不一致 | T-08 | 主审已复核 |
 | D-05 | P1 | `js/features/io-export.js:450,455,814,1197` | `deliveryGuard` 只接 CSV/XLSX/模板/PDF；PNG/SVG/DXF/打印报告未接 | 「仅导出已交付」下仍导出空产物 | T-08 | 子审计结论 |
 | D-06 | P1 | `js/features/io-table.js:551-577` | 新增行不消费「编号」列（`baseObject` 自动取号） | 导出→编辑→回填时提示「编号不存在」 | T-08 | 子审计结论 |

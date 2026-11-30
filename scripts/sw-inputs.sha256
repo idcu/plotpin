@@ -2,13 +2,13 @@
 # 生成：node scripts/check-sw.mjs --update（bump sw.js VERSION 后必须执行）
 # 指纹：UTF-8 读取、CRLF→LF 归一后取 sha256；路径字典序、统一 / 分隔
 # 合并冲突：不要手工合并哈希行，取合并后的工作树重新执行 --update
-version=368
+version=369
 b275f8ed7f89ff9e1167384a67cf08e25c5bba819541459c91d99c220bb58788  css/style.css
 03fa8ea34816f5b6fb57dd5a1908019ab93691f34ecd02c1027b705ceb3d7cb0  icon.svg
 c9e9f5097b497eea3f5007aad41f55959d73cc8eeff468e0495732095926c4e0  index.html
 ac1a25e9004be7c200e0724a2ab7c45f173b054712d321f2f4df9d49b9bcb5fe  js/common/content-assets.js
 538ade5b75e5a6fed346f13dbd393ad1b7cd14003f591d8a6ab5581f34554ec6  js/common/dxf.js
-9dc1fb6d99f4258652f25c618342febae84c6c9a471d8212937ca5e23de432c0  js/common/i18n.js
+b951b575f076f00502a03d6df4726f4d22bf1fad06cf9f67708b510891d9dd01  js/common/i18n.js
 fbcecd984677bac15092e2ab969204c5546c1356ba7584896c2175dfdb9cefdf  js/common/merge.js
 79f7532f3035be344b8bad045fc69a729bfb83cb36687db79a755838da5cf64e  js/common/pdf-read.js
 8f58aa1b53116e00d46d88c15856c3aa9b24dfa6110f4856b7da982b51df91ec  js/common/pdf-vector.js
@@ -17,14 +17,14 @@ fbcecd984677bac15092e2ab969204c5546c1356ba7584896c2175dfdb9cefdf  js/common/merg
 5a86eb093e54bc559362a089ee4c2f9f6b140d48670a946a79e1112167a738e4  js/common/symbols.js
 a02b8c169fc52cf81e19e622c635ee1d8d024720eaa546db1afebcbe55f15adb  js/core/app.js
 38bbe9d27b7fdc308eeaa185726316d1efdec8cf4566e7e40067d82e8755ed6d  js/core/config.js
-1edef3ddcb08a9a4c3081cc83a052e650f64f92e4ae495c48cb5f8efb4cfb3d5  js/core/geometry-coverage.js
+620d58e350de0cad4e1be2907d9029bf16ec3fdc28133700ce0dd2ecc1818918  js/core/geometry-coverage.js
 5abd46e8c4aa58bff810740b60c846b0bf6bd7cbdb6a0d3526fa20c4369e6084  js/core/geometry-site.js
 86a170f2f8e62693b77f36397044fee9a0fe8bdd22d2509bc834af146ad8c788  js/core/geometry-transform.js
 10f287e2418b1a40bcf8b5be0410d953e032cc9e6554d999b45b6cf83fb10848  js/core/geometry.js
 4c479ff9269a46f66b1c6e587aeb5e3f2605532987b623ecf70e9fe5f3b79499  js/core/ghost.js
 947c86ba09d7d61985d28bcdf9685133d9f77ed72a5c0a89a50bb1af0bf4c0d0  js/core/interaction.js
 e04a5ff84ad3d584ef7748c195408ff8efad19072e854dbe586c474ad5ef6ff4  js/core/model.js
-154c5757e3e53e97362bd6948fefd1cdd87a37b9c60cbe736dca0cc7fc035fd2  js/core/persistence.js
+ccc0867c38d9d6d10146a389a0075b6ac36997184830c993a67c921c327e834d  js/core/persistence.js
 33b0406840f8ed4c899bafbf740d3f7f07a236bff220174059ec9144ea91f6f3  js/core/render.js
 72ff23eba379f2053040e18ffb3f6bc774dbd1d7b6c6bb4a236d6808d223f169  js/core/snapshot.js
 75302cb78be9696c3f8811d48d984e1758ed69852285d74144684c8d79bab62d  js/core/tab-lease.js
@@ -43,8 +43,8 @@ e0416ba07eb559fa2e4ea23f469693a15a6713e973ac4bdf719095b142317896  js/features/io
 c50f85d98bca58d929558313bd706d5d5b31fd8a4acace29f7ae9f6a9238bd42  js/features/props.js
 15f87922b71cd88a77b33b0bdd08c55db18d847522772a611e4e64295eeed91b  js/features/rules.js
 9e95e6f60fde9ee69d98f8e52d3be866b55ec0dec4064c749eb9627187c7ad73  js/features/snapshot-ui.js
-3997f01ddce006805bdeb4f35cf8f8418d7050b1815ba0e633ebb53eac506b19  js/features/ui-panels.js
-b4fa0163c78e6eff5b5494c192b2c026755f9a88238ea7e0e749892f665fea97  js/features/ui-shell.js
+87e40ab90b1b6a342ee7b5572e0da49f6555f6548074c46213213267c3640feb  js/features/ui-panels.js
+78eaff514e278db83ad1ea368380b58c907366a0ace82e15aa6fc2571840cc97  js/features/ui-shell.js
 34d4ca019bf4e3e7f7e8bb648d46a2c7d9ebe6b4eca0a11f9e1203ceeba47e40  manifest.webmanifest
 d574a50ebb753079a9467ecfd63d73ef75bde2cdb46cb72bfd2b99edeb4a41e3  ngm.local/core/lease/src/core.js
 c2645d991ddb209e56851cc3b2dd0a029f8543ff879b99117a66f3163c1d6dbb  ngm.local/core/svg-sanitize/src/core.js
@@ -59,4 +59,4 @@ a8ea2ff4d2ce03822a1a00f192ac2b76faf3f58181289bb2344e0d79417a78c7  ngm.vendor/git
 1be284fb8b54201feef446fb0ad41e59f794f9ca8499eb122c290d49886451c4  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xlsx-read/src/vendor/xlsx.js
 8a3aaf175de715dc299c259922c976bff16fca6f7956ba31032496048f636e23  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xml-lite/src/vendor/xml-lite.js
 8bee1e6a1e46fcf5f24289579a93475319f95c8a4534682642c40e6952b940aa  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/zip/src/vendor/zip.js
-e65d22b08b6c7c133c1cab4866c843d82974c436cb2105e0bd09613608c15ac4  sw.js
+c268360c681dca786344438ee8b8bc454b4d45856dd3addf9f3bd63bf4ca6dec  sw.js

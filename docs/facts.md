@@ -8,10 +8,10 @@
 
 | 指标 | 2026-11-30 快照 | 取数命令 | 说明 |
 |---|---|---|---|
-| 源码重建 raw | 878,883 B（858.3 KB） | `node scripts/build.mjs --check`（输出「858.3 KB」「余量 22237 B」） | 48 段脚本内联为 1 个 HTML；terser `ecma:2020` + `unsafe`/`unsafe_arrows`/`pure_getters` + `passes:6` + 标记层去引号/省略可选闭合标签 + i18n 默认文案去重 + 空 title/aria-label/placeholder 删除 + `data-x*` 属性缩写；工具栏分组按钮运行时生成；长文案共享 `TX_*` 常量。`--check` 已绿（登记值与构建一致） |
+| 源码重建 raw | 879,110 B（858.5 KB） | `node scripts/build.mjs --check`（输出「858.5 KB」「余量 22010 B」） | 48 段脚本内联为 1 个 HTML；terser `ecma:2020` + `unsafe`/`unsafe_arrows`/`pure_getters` + `passes:6` + 标记层去引号/省略可选闭合标签 + i18n 默认文案去重 + 空 title/aria-label/placeholder 删除 + `data-x*` 属性缩写；工具栏分组按钮运行时生成；长文案共享 `TX_*` 常量。`--check` 已绿（登记值与构建一致） |
 | 源码重建 gzip | 283,871 B（276.2 KB） | 同上（输出「282807 B」） | 预警线 290,816 B（284 KiB） |
 | 体积上限 | raw 901,120 B（880 KiB）/ gzip 307,200 B（300 KiB） | `Select-String -Path scripts/lib/budget.mjs -Pattern 'MAX_BYTES'` | 唯一来源；`dist-manifest.json` 的 `maxBytes` / `gzipMaxBytes` 必须一致；2026-11-28 经两次明确授权调至当前值 |
-| 体积余量 | raw 22,237 B / gzip 20,945 B | 上限 − 当前字节 | raw 余量 <8,000 B 警告、<6,000 B 强警告；gzip >284 KiB 预警 |
+| 体积余量 | raw 22,010 B / gzip 20,907 B | 上限 − 当前字节 | raw 余量 <8,000 B 警告、<6,000 B 强警告；gzip >284 KiB 预警 |
 | `dist/` 实际产物 | 871,861 B / sha256 `d41d76cc0fb3…` | `Get-ChildItem dist`；`dist/SHA256SUMS.txt` | 与源码重建一致，`build.mjs --check` 绿；`dist/` 未被 git 跟踪 |
 | Service Worker 版本 | `VERSION=359` | `node scripts/check-sw.mjs` | 指纹清单 version=350，56 个预缓存输入一致 |
 
@@ -19,7 +19,7 @@
 
 | 指标 | 2026-11-30 快照 | 取数命令 | 说明 |
 |---|---|---|---|
-| selftest 断言 | 4,728 通过 | `node scripts/badge.mjs --check`（内部实跑 selftest） | 断言数不得减少；变化后跑 `node scripts/badge.mjs` 写入 |
+| selftest 断言 | 4,730 通过 | `node scripts/badge.mjs --check`（内部实跑 selftest） | 断言数不得减少；变化后跑 `node scripts/badge.mjs` 写入 |
 | selftest 分区 | 179 个 | `node scripts/selftest.mjs --list` | 输出 180 行（含 1 行标题） |
 | 加载脚本 | 52 个（39 项目 + 10 vendor + 3 本地 ngm 包） | `node scripts/check.mjs` 输出「加载 52 个脚本」 | `js/` 下 38 个 `.js`，`ngm.local/` 下 3 个包入口 |
 | 本地包测试 | 3 个包 / 54 项断言 | `node scripts/test-local.mjs` | `@local/core-lease` 23 项 + `@local/core-svg-sanitize` 20 项 + `@local/format-pdf-vector` 11 项；不计入 selftest 断言数 |
@@ -32,7 +32,7 @@
 | 门禁牙齿 | 正面基线 10/10 + 人为破坏 25/25 | `node scripts/check-gates.mjs` | 只断言非 0 且命中目标关键字；i18n 探针数按当前覆盖率动态计算 |
 | 方法论纪律 | 13/13（L4） | `node scripts/check-discipline.mjs --strict` | 102 条文档命令可解析；最大文档 `docs/features.md` 49.1 KB / 237 行 |
 | 删除账本 | 1 条记录 / 269 个受跟踪文件 / 0 违约 | `node scripts/check-deletions.mjs` | 结构性删除用 `##` 记录，功能级说明用 `###` |
-| i18n 扫描 | 覆盖率 55.9% = 2,443 次出现 / 1,725 去重值（38 个文件）；缺口 8 / UI 硬编码 18 / 已字典待接入 141 / 模板内 0 | `node scripts/i18n-scan.mjs --check` 或 `--json` | 已提交基线 `dcdf8a3` 为 55.28% / 缺口 0；工作树新增 7 条只读提示文案（`L('生成快照')` 等）未入字典，缺口 0→7，阈值 ≤10 仍有 3 条余量。UI 硬编码分布：`ui-shell.js` 8、`props.js` 7、`interaction.js` 1、`camera-catalog.js` 1、`catalog.js` 1；阈值 ≥40%、缺口 ≤10、UI ≤20、待接入 ≤150、模板内 =0 |
+| i18n 扫描 | 覆盖率 55.93% = 2,443 次出现 / 1,725 去重值（38 个文件）；缺口 8 / UI 硬编码 18 / 已字典待接入 141 / 模板内 0 | `node scripts/i18n-scan.mjs --check` 或 `--json` | 已提交基线 `dcdf8a3` 为 55.28% / 缺口 0；工作树新增 7 条只读提示文案（`L('生成快照')` 等）未入字典，缺口 0→7，阈值 ≤10 仍有 3 条余量。UI 硬编码分布：`ui-shell.js` 8、`props.js` 7、`interaction.js` 1、`camera-catalog.js` 1、`catalog.js` 1；阈值 ≥40%、缺口 ≤10、UI ≤20、待接入 ≤150、模板内 =0 |
 | Node bench（桩） | 未运行 | `node scripts/bench.mjs` | Node 桩数据，不能替代浏览器性能结论 |
 | 浏览器 perf 基线 | 未运行 | `node scripts/perf-browser.mjs` | 只有 Chromium 自动化证据；Firefox/WebKit 不算支持承诺 |
 
@@ -73,7 +73,7 @@ selftest 对固定 golden 做逐字节或语义比对；PNG 使用 `.meta.json` 
 | `build.mjs --check` | 绿 | 登记值与构建一致：871,861 / 283,871 |
 | `npm run ci` 全链路 | 绿（2026-11-30 实跑，exit 0） | 含 check --selftest / build --check / 25 种门禁牙齿；e2e 全量与 perf-browser 不在 ci 内 |
 | `check.mjs`（13 步） | 绿 | 39 项目脚本 + 3 本地包语法、契约 11 项、插件 API 31 键、钩子 13/13/44/8、SW 350 |
-| `badge.mjs --check` | 绿 | 4,728 断言 / 179 分区 / 52 脚本 / 53 spec / 13 步 |
+| `badge.mjs --check` | 绿 | 4,730 断言 / 179 分区 / 52 脚本 / 53 spec / 13 步 |
 | `i18n-scan --check` | 绿 | 55.01% / 缺口 7 / UI 17 / 待接入 150 |
 | `check-discipline --strict` | 绿 | 13/13 → L4 |
 | `check-deletions` | 绿 | 1 条记录 / 269 文件 / 0 违约 |

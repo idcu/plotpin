@@ -1,10 +1,10 @@
 {
   "file": "plotpin-standalone.html",
-  "sha256": "e348770a1773a52f07aa077a498fad2bb41ae17d9c5b5f27bb267f46c0b4564c",
-  "bytes": 878883,
-  "kb": "858.3 KB",
-  "gzipBytes": 286255,
-  "gzipKb": "279.5 KB",
+  "sha256": "a5a0584bc26f1c2d2cfb0ea4d80ed5b61b342a3a38178c4953c44fd0f2d608fc",
+  "bytes": 879110,
+  "kb": "858.5 KB",
+  "gzipBytes": 286293,
+  "gzipKb": "279.6 KB",
   "maxBytes": 901120,
   "gzipMaxBytes": 307200
 }
