@@ -2,13 +2,13 @@
 # 生成：node scripts/check-sw.mjs --update（bump sw.js VERSION 后必须执行）
 # 指纹：UTF-8 读取、CRLF→LF 归一后取 sha256；路径字典序、统一 / 分隔
 # 合并冲突：不要手工合并哈希行，取合并后的工作树重新执行 --update
-version=369
+version=370
 b275f8ed7f89ff9e1167384a67cf08e25c5bba819541459c91d99c220bb58788  css/style.css
 03fa8ea34816f5b6fb57dd5a1908019ab93691f34ecd02c1027b705ceb3d7cb0  icon.svg
 c9e9f5097b497eea3f5007aad41f55959d73cc8eeff468e0495732095926c4e0  index.html
 ac1a25e9004be7c200e0724a2ab7c45f173b054712d321f2f4df9d49b9bcb5fe  js/common/content-assets.js
 538ade5b75e5a6fed346f13dbd393ad1b7cd14003f591d8a6ab5581f34554ec6  js/common/dxf.js
-b951b575f076f00502a03d6df4726f4d22bf1fad06cf9f67708b510891d9dd01  js/common/i18n.js
+df1aafa6054ed529605b2ba051be501d860610f90bc09e0d50dfc45be0f44f75  js/common/i18n.js
 fbcecd984677bac15092e2ab969204c5546c1356ba7584896c2175dfdb9cefdf  js/common/merge.js
 79f7532f3035be344b8bad045fc69a729bfb83cb36687db79a755838da5cf64e  js/common/pdf-read.js
 8f58aa1b53116e00d46d88c15856c3aa9b24dfa6110f4856b7da982b51df91ec  js/common/pdf-vector.js
@@ -44,7 +44,7 @@ c50f85d98bca58d929558313bd706d5d5b31fd8a4acace29f7ae9f6a9238bd42  js/features/pr
 15f87922b71cd88a77b33b0bdd08c55db18d847522772a611e4e64295eeed91b  js/features/rules.js
 9e95e6f60fde9ee69d98f8e52d3be866b55ec0dec4064c749eb9627187c7ad73  js/features/snapshot-ui.js
 87e40ab90b1b6a342ee7b5572e0da49f6555f6548074c46213213267c3640feb  js/features/ui-panels.js
-78eaff514e278db83ad1ea368380b58c907366a0ace82e15aa6fc2571840cc97  js/features/ui-shell.js
+5fb9cdf709b99d7b9474a5ee9045020959233ef0e24c815c05d73a29bae7e5ce  js/features/ui-shell.js
 34d4ca019bf4e3e7f7e8bb648d46a2c7d9ebe6b4eca0a11f9e1203ceeba47e40  manifest.webmanifest
 d574a50ebb753079a9467ecfd63d73ef75bde2cdb46cb72bfd2b99edeb4a41e3  ngm.local/core/lease/src/core.js
 c2645d991ddb209e56851cc3b2dd0a029f8543ff879b99117a66f3163c1d6dbb  ngm.local/core/svg-sanitize/src/core.js
@@ -59,4 +59,4 @@ a8ea2ff4d2ce03822a1a00f192ac2b76faf3f58181289bb2344e0d79417a78c7  ngm.vendor/git
 1be284fb8b54201feef446fb0ad41e59f794f9ca8499eb122c290d49886451c4  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xlsx-read/src/vendor/xlsx.js
 8a3aaf175de715dc299c259922c976bff16fca6f7956ba31032496048f636e23  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xml-lite/src/vendor/xml-lite.js
 8bee1e6a1e46fcf5f24289579a93475319f95c8a4534682642c40e6952b940aa  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/zip/src/vendor/zip.js
-c268360c681dca786344438ee8b8bc454b4d45856dd3addf9f3bd63bf4ca6dec  sw.js
+1f895fcaab2affb51d8b651712bbebe41612aab15ccd7b2926083edd911ecc02  sw.js
