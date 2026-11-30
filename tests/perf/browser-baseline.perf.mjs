@@ -62,6 +62,21 @@ async function collect(page, scale) {
     };
     const heapMB = () => (performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(2) : null);
 
+    /* 同轮校准基准：固定计算量，只记录吞吐，不参与判红、不改任何阈值。
+       用途：不同时间窗/机器上对比同一档读数时，用 opsPerSec 判断窗口是否整体变慢。 */
+    const calibration = (() => {
+      const run = n => {
+        let x = 0x9e3779b9;
+        for (let i = 0; i < n; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x |= 0; }
+        return x >>> 0;
+      };
+      run(200000);
+      const t0 = now();
+      const checksum = run(2000000);
+      const ms = now() - t0;
+      return { iters: 2000000, ms: +ms.toFixed(2), opsPerSec: Math.round(2000000 / (ms / 1000)), checksum };
+    })();
+
     /* 让 resizeCanvas/fitView 排队的 rAF 先执行完，避免混进测量区间 */
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
@@ -152,6 +167,7 @@ async function collect(page, scale) {
         max: Math.max(...frameTotal), drawP50: pctVal(frameDraw, 0.5), drawP95: pctVal(frameDraw, 0.95)
       },
       heap: { baseMB: heapBaseMB, peakMB: heapPeakMB, afterImportMB: heapAfterImportMB, afterEmptyImportMB: heapAfterEmptyMB },
+      calibration,
       serializeMs, importMs, importEmptyMs, importRebuildMs: tIr2 - tIr0, importedCount,
       importDrawMs: tIr1 - tIr0
     };
@@ -173,6 +189,9 @@ function record(data) {
   console.log(`  静态层重建：P50 ${round(data.rebuild.p50)} / P95 ${round(data.rebuild.p95)} / max ${round(data.rebuild.max)} ms（同步 flush P50 ${round(data.rebuild.flushP50)} ms）`);
   console.log(`  导入：序列化 ${round(data.serializeMs)} ms / 已有工程内导入 ${round(data.importMs)} ms / 空工程导入 ${round(data.importEmptyMs)} ms / 导入后首帧 ${round(data.importRebuildMs)} ms`);
   console.log(`  heapUsed：基线 ${data.heap.baseMB} MB / 峰值 ${data.heap.peakMB} MB / 导入后 ${data.heap.afterImportMB} MB`);
+  if (data.calibration) {
+    console.log(`  同轮校准：${data.calibration.iters} 次固定计算 ${data.calibration.ms} ms ≈ ${data.calibration.opsPerSec} ops/s（仅记录，不参与判红）`);
+  }
   if (data.importMs > 1000) {
     console.log(`  ⚠ 已有工程内导入 ${round(data.importMs)} ms（空工程仅 ${round(data.importEmptyMs)} ms）：疑似 O(N²)，见 B-09 前置结论`);
   }
@@ -265,6 +284,7 @@ function mergeMin(rounds) {
     importRebuildMs: min(r => r.importRebuildMs),
     importDrawMs: min(r => r.importDrawMs),
     staticBytesMB: min(r => r.staticBytesMB),
+    calibration: base.calibration,
     pageErrors: [...new Set(rounds.flatMap(r => r.pageErrors))],
     rounds,
     adopted: 'timing=min, heap=same-round(max peak)'

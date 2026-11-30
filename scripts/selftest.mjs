@@ -11015,8 +11015,24 @@ await section("N-26 导出 golden：CSV/TSV/XLSX/GeoJSON 逐字节基线", async
     const refuse = refusalReason();
     if (goldenWritable()) { writeGolden(p, buf, name); continue; }
     if (refuse) { ok('golden-' + name + ' 拒绝更新基线（' + refuse + '）', false); continue; }
-    eq('golden-' + name + ' 逐字节一致', Buffer.compare(buf, readFileSync(p)), 0);
+    const want = readFileSync(p);
+    eq('golden-' + name + ' 逐字节一致', Buffer.compare(buf, want), 0);
+    /* 显式 sha256：字节比对之外再锁一层，便于跨机/跨压缩栈快速核对 */
+    eq('golden-' + name + ' SHA-256',
+      createHash('sha256').update(buf).digest('hex'),
+      createHash('sha256').update(want).digest('hex'));
   }
+
+  /* 带模板路径：列集由用户模板决定，只做结构断言，不锁字节、不写 golden */
+  const tplCols = ['编号', '名称', '楼层'];
+  const tpl = api.tplTable(tplCols);
+  const tplCsv = api.delimitedFromTable(tpl, ',');
+  const tplRows = api.DSV.parseRows(tplCsv.replace(/^\ufeff/, ''), ',');
+  eq('模板-表头即模板列序', tplRows[0], tplCols);
+  eq('模板-行数与全楼层对象数一致', tplRows.length - 1, api.objectRowsAll().length);
+  ok('模板-路径与默认导出字节不同（不共用 golden）', tplCsv !== csv);
+  const tplXlsxRows = await api.Xlsx.readRows(api.Xlsx.build(tpl, '台账'));
+  eq('模板-XLSX 表头即模板列序', tplXlsxRows[0], tplCols);
 
   /* 语义前置：golden 之外再锁关键口径，避免「字节一致但语义错」 */
   ok('N-26-CSV 含 BOM 且表头与 TABLE_COLUMNS 同源', csv.startsWith('\ufeff' + api.TABLE_COLUMNS.join(',')));
