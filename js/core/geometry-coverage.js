@@ -296,7 +296,8 @@ function optimizeCameraPlacement(st,opt){
   const phys=Math.max(.1,Number(opt.phys)||120);
   const fov=Math.min(360,Math.max(10,Number(opt.fov)||90));
   const targetRatio=Math.max(0,Math.min(1,opt.targetRatio===undefined ? .9 : Number(opt.targetRatio)));
-  const maxAdd=Math.max(0,Math.min(50,Number(opt.maxAdd)||5));
+  /* maxAdd 显式传 0 表示“不新增”，不能被 `||5` 吞成默认 5；缺省/非法才回退 5。 */
+  const nAdd=Number(opt.maxAdd),maxAdd=Math.max(0,Math.min(50,Number.isFinite(nAdd)?nAdd:5));
   const gridN=Math.max(4,Math.min(40,Number(opt.grid)||14));
   const angleStep=Math.max(10,Math.min(90,360/Math.max(1,Number(opt.angles)||12)));
   const res=analyzeCoverage(st,{targetCells:Math.max(2000,Number(opt.targetCells)||6000)});

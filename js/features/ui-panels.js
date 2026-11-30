@@ -213,7 +213,7 @@ function renderList(){
     const param=o.kind==='rect'?areaParamText(o):
       o.kind==='point'?`${Math.round(o.angle)}°${(o.phys||0)>0?' / '+fmt(o.phys)+'m':''}`:
       o.kind==='line'?`${o.points.length} ${L('点')} / ${fmt(objectLength(o))}m${o.closed&&o.points.length>=3?' / '+fmt(polygonArea(o.points))+'㎡':''}`:
-      o.kind==='text'?esc(o.text):(o.kind==='dimension'&&o.subtype==='ruler'?`${o.points.length} ${L('点')} / Σ ${fmt(objectLength(o))}m`:o.subtype||'');
+      o.kind==='text'?esc(o.text):(o.kind==='dimension'&&o.subtype==='ruler'?`${o.points.length} ${L('点')} / Σ ${fmt(objectLength(o))}m`:esc(o.subtype||''));
     return `<tr data-id="${esc(o.id)}" class="${selectedIds.has(o.id)?'selected':''} ${o.locked?'locked':''} ${!o.visible?'hidden-row':''}">
       <td><input type="checkbox" data-row-select="${esc(o.id)}" ${selectedIds.has(o.id)?'checked':''}></td>
       <td>${esc(o.name)}${isDelivered(o)?' <span class="pill">'+esc(L('已交付'))+'</span>':''}</td><td>${esc(o.text||o.props.note||'')}</td><td><span class="dot" style="background:${dotColor}"></span>${esc(typeDisplayName(t))}</td>
@@ -469,11 +469,11 @@ function renderLayers(){
     const count=state.objects.filter(o=>o.layerId===l.id).length;
     const active=l.id===activeId;
     return `<div class="layer-row${active?' current':''}">
-      <div class="meta"><div class="name" data-layer-set="${l.id}" title="${esc(L('设为当前图层'))}">${active?'<span class="pill">'+esc(L('当前'))+'</span> ':''}${esc(l.name)}</div><div class="sub" data-layer-select="${l.id}" title="${esc(L('选择该图层的对象'))}">${esc(L('当前楼层 {n} 个对象',{n:count}))}</div></div>
-      <button class="icon-btn" data-layer-visible="${l.id}" title="${esc(L('显隐'))}" aria-label="${esc(I18N.t('ariaLayerVisible')+'：'+l.name)}">${l.visible?'👁':'–'}</button>
-      <button class="icon-btn" data-layer-lock="${l.id}" title="${esc(L('锁定'))}" aria-label="${esc(I18N.t('ariaLayerLock')+'：'+l.name)}">${l.locked?'🔒':'○'}</button>
-      <button class="icon-btn" data-layer-rename="${l.id}" title="${esc(L('重命名'))}" aria-label="${esc(I18N.t('ariaLayerRename')+'：'+l.name)}">✎</button>
-      <button class="icon-btn danger" data-layer-delete="${l.id}" title="${esc(L('删除'))}" aria-label="${esc(I18N.t('ariaLayerDelete')+'：'+l.name)}">×</button>
+      <div class="meta"><div class="name" data-layer-set="${esc(l.id)}" title="${esc(L('设为当前图层'))}">${active?'<span class="pill">'+esc(L('当前'))+'</span> ':''}${esc(l.name)}</div><div class="sub" data-layer-select="${esc(l.id)}" title="${esc(L('选择该图层的对象'))}">${esc(L('当前楼层 {n} 个对象',{n:count}))}</div></div>
+      <button class="icon-btn" data-layer-visible="${esc(l.id)}" title="${esc(L('显隐'))}" aria-label="${esc(I18N.t('ariaLayerVisible')+'：'+l.name)}">${l.visible?'👁':'–'}</button>
+      <button class="icon-btn" data-layer-lock="${esc(l.id)}" title="${esc(L('锁定'))}" aria-label="${esc(I18N.t('ariaLayerLock')+'：'+l.name)}">${l.locked?'🔒':'○'}</button>
+      <button class="icon-btn" data-layer-rename="${esc(l.id)}" title="${esc(L('重命名'))}" aria-label="${esc(I18N.t('ariaLayerRename')+'：'+l.name)}">✎</button>
+      <button class="icon-btn danger" data-layer-delete="${esc(l.id)}" title="${esc(L('删除'))}" aria-label="${esc(I18N.t('ariaLayerDelete')+'：'+l.name)}">×</button>
     </div>`;
   }).join('');
   $('layerList').querySelectorAll('[data-layer-set]').forEach(el=>el.onclick=()=>{

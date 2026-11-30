@@ -6404,6 +6404,11 @@ await section("51. 布点优化：贪心覆盖最大化、增益递减、目标/
   const one=api.optimizeCameraPlacement(api.state,{phys:40,fov:360,targetRatio:.99,maxAdd:1,grid:6,targetCells:1500});
   eq('布点-最多新增1台生效', one.suggestions.length, 1);
 
+  /* 显式 maxAdd:0 表示不新增，不能被缺省值 5 吞掉 */
+  const zero=api.optimizeCameraPlacement(api.state,{phys:40,fov:360,targetRatio:.9,maxAdd:0,grid:6,targetCells:1500});
+  eq('布点-maxAdd=0 不新增', zero.suggestions.length, 0);
+  eq('布点-maxAdd=0 覆盖率不变', zero.afterRatio, zero.beforeRatio);
+
   /* 已全覆盖：不再给建议且标记达标 */
   api.resetState();
   api.state.objects.push(
