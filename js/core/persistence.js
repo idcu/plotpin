@@ -587,6 +587,8 @@ async function flushPendingSave(){
   clearTimeout(saveRetryTimer); saveRetryTimer=null;
   try{ await runSave(); }
   catch(e){ reportSaveFailure(e,'idb'); throw new Error('旧工程保存失败，已取消切换'); }
+  /* D-03：stale 分支不抛错，但旧编辑并未进入工程库；切换前必须让用户知道并保留现场。 */
+  if(staleWrite) throw new Error(L('另一标签页正在编辑，已暂停自动保存'));
   if(saveHealth.state==='failed') throw new Error('旧工程保存失败，已取消切换');
 }
 /** 打开工程库中的工程：先构建候选 → 准备资产 → 原子替换；任何失败保持当前现场（审计 P1-9） */
@@ -1026,6 +1028,8 @@ async function runSave(){
 }
 async function saveOnce(seq){
   clearTimeout(saveRetryTimer); saveRetryTimer=null;
+  /* D-03：每次落盘都重置 stale 标记，flushPendingSave 只认本轮结果，避免一次旧写入后永久阻塞切工程。 */
+  staleWrite=false;
   /* 定时器已触发/已被本函数接管，必须置空，否则 flushPendingSave 会永久误判"还有待保存" */
   saveTimer=null;
   /* 落盘前统一资产化：内嵌 dataUrl（PDF 导入 / JSON 导入 / 旧草稿）必须先拿到 assetId，
@@ -1044,7 +1048,8 @@ async function saveOnce(seq){
       callHook('ui.staleWriteBanner');
       return false;
     }
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settingsForStorage(snapshot.settings)));
+    /* D-02：IDB 已成功即视为保存成功；localStorage 只是设置镜像，配额/禁用失败不得误报“存储空间不足”。 */
+    try{ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settingsForStorage(snapshot.settings))); }catch(_){}
     if(seq<lastSavedSeq) return false;
     lastSavedSeq=seq;
     leasePendingSave=false;
