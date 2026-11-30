@@ -213,15 +213,15 @@ function templateSegments(raw) {
   return out;
 }
 
-/** 从静态片段取出可见文案：文本节点 + title/aria-label/placeholder/alt 属性值 */
+/** 从静态片段取出可见文案：文本节点 + title/aria-label/placeholder/alt 属性值（单双引号都认） */
 function templateTexts(seg) {
   const out = [];
-  for (const m of seg.matchAll(/(?:title|aria-label|placeholder|alt)="([^"]*)"/g)) {
-    const t = m[1].trim();
+  for (const m of seg.matchAll(/(?:title|aria-label|placeholder|alt)=(?:"([^"]*)"|'([^']*)')/g)) {
+    const t = (m[1] ?? m[2] ?? '').trim();
     if (HAN.test(t)) out.push(t);
   }
   const text = seg
-    .replace(/[a-zA-Z-]+="[^"]*"/g, ' ')
+    .replace(/[a-zA-Z-]+=(?:"[^"]*"|'[^']*')/g, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/<[^>]*$/g, ' ')
     .replace(/&[a-z]+;/gi, ' ')
@@ -231,6 +231,8 @@ function templateTexts(seg) {
   if (HAN.test(text)) out.push(text);
   return out;
 }
+/** G-02：`\uXXXX` 中文按真实字符参与 HAN 判定与字典查找，避免转义绕过扫描。 */
+const unescapeUnicode = s => String(s).replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
 const TRANSLATED_CALL = /(?:\bL|\bI18N\.p|\bI18N\.t|\bI18N\.fmt|\bI18N\.tpl|\btoast|\bcommitChange|\bopenModal|\bshowConfirm|\bcollabNotifyThrottled)\s*\(\s*$/;
 const SINK_HEAD = /(?:\bL|\bI18N\.p|\bI18N\.t|\bI18N\.fmt|\btoast|\bcommitChange|\bopenModal|\bshowConfirm|\bcollabNotifyThrottled)\s*$/;
@@ -261,26 +263,28 @@ for (const f of files) {
   const src = readFileSync(f, 'utf8');
   const rel = relative(root, f).replace(/\\/g, '/');
   for (const lit of literalsOf(src)) {
-    if (!HAN.test(lit.value)) continue;
+    const val = unescapeUnicode(lit.value);
+    if (!HAN.test(val)) continue;
     const pre = src.slice(Math.max(0, lit.start - 40), lit.start);
     const wrapped = TRANSLATED_CALL.test(pre) || wrappedInSinkTernary(src, lit.start);
     /* 含 ${...} 的模板串：不把整个壳当作一条文案，改按其静态片段逐段统计 */
-    if (lit.template && lit.value.includes('${')) {
-      for (const seg of templateSegments(lit.value)) {
+    if (val.includes('${')) {
+      for (const seg of templateSegments(val)) {
         for (const text of templateTexts(seg)) {
           occurrences.push({ value: text, wrapped, template: true, file: rel });
         }
       }
       continue;
     }
-    /* 静态 HTML 模板串（无反引号插值）：同样只取文本节点/可读属性，避免整段标记壳掩盖硬编码 */
-    if (lit.template && /[<>]/.test(lit.value)) {
-      for (const text of templateTexts(lit.value)) {
-        occurrences.push({ value: text, wrapped, template: true, file: rel });
+    /* 静态 HTML 模板串 / 普通字符串里的标记片段：只取文本节点与可读属性，
+       避免「<b>删除</b>」这类含 < > 的字面量被 markup 过滤掉（G-02）。 */
+    if (/[<>]/.test(val)) {
+      for (const text of templateTexts(val)) {
+        occurrences.push({ value: text, wrapped, template: lit.template, file: rel });
       }
       continue;
     }
-    occurrences.push({ value: lit.value, wrapped, template: false, file: rel });
+    occurrences.push({ value: val, wrapped, template: false, file: rel });
   }
 }
 

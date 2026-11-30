@@ -131,7 +131,7 @@ function bindPluginPanel(){
       try{ raw=await f.text(); }catch(_){ toast('插件清单读取失败','error'); return; }
       const r=PlotPin.validatePluginManifest(raw);
       if(!r.ok){ toast('插件清单被拒：'+r.reason,'error'); file.value=''; return; }
-      if(!confirm('加载插件 '+r.spec.id+' ？\n能力：'+(r.spec.capabilities.join(' / ')||'无'))){ file.value=''; return; }
+      if(!confirm(L('加载插件 {id} ？能力：{caps}',{id:r.spec.id,caps:r.spec.capabilities.join(' / ')||L('无')}))){ file.value=''; return; }
       const res=await PlotPin.loadPlugin(r.spec);
       if(res&&res.ok){
         toast('插件已加载：'+r.spec.id,'success');
