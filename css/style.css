@@ -216,6 +216,8 @@
   .load-banner.error{background:#fee2e2;border-color:#dc2626}
   #saveBanner{top:auto;bottom:16px}
   #leaseBanner{top:auto;bottom:64px}
+  /* D-10：离线缓存提示常驻，但不能压住顶栏的导出/工具栏按钮（dist 入口 e2e 曾因此点不到 #exportBtn） */
+  #precacheBanner{top:auto;bottom:16px;max-width:min(92vw,560px);z-index:79}
   .help-tabs{margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px}
   .help-tab{margin-right:6px;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:6px;padding:5px 12px;cursor:pointer}
   .help-tab.active{background:var(--primary-soft);border-color:var(--primary);color:var(--primary);font-weight:600}

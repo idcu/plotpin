@@ -8,12 +8,12 @@
 
 | 指标 | 2026-11-30 快照 | 取数命令 | 说明 |
 |---|---|---|---|
-| 源码重建 raw | 880,449 B（859.8 KB） | `node scripts/build.mjs --check`（输出「859.8 KB」「余量 20671 B」） | 52 段脚本内联为 1 个 HTML；terser `ecma:2020` + `unsafe`/`unsafe_arrows`/`pure_getters` + `passes:6` + 标记层去引号/省略可选闭合标签 + i18n 默认文案去重 + 空 title/aria-label/placeholder 删除 + `data-x*` 属性缩写；工具栏分组按钮运行时生成；长文案共享 `TX_*` 常量。`--check` 已绿（登记值与构建一致），并通过 G-06 结构哨兵 |
-| 源码重建 gzip | 286,717 B（280.0 KB） | 同上（输出「286717 B」） | 预警线 290,816 B（284 KiB） |
+| 源码重建 raw | 880,523 B（859.9 KB） | `node scripts/build.mjs --check`（输出「859.9 KB」「余量 20597 B」） | 52 段脚本内联为 1 个 HTML；terser `ecma:2020` + `unsafe`/`unsafe_arrows`/`pure_getters` + `passes:6` + 标记层去引号/省略可选闭合标签 + i18n 默认文案去重 + 空 title/aria-label/placeholder 删除 + `data-x*` 属性缩写；工具栏分组按钮运行时生成；长文案共享 `TX_*` 常量。`--check` 已绿（登记值与构建一致），并通过 G-06 结构哨兵 |
+| 源码重建 gzip | 286,740 B（280.0 KB） | 同上（输出「286740 B」） | 预警线 290,816 B（284 KiB） |
 | 体积上限 | raw 901,120 B（880 KiB）/ gzip 307,200 B（300 KiB） | `Select-String -Path scripts/lib/budget.mjs -Pattern 'MAX_BYTES'` | 唯一来源；`dist-manifest.json` 的 `maxBytes` / `gzipMaxBytes` 必须一致；2026-11-28 经两次明确授权调至当前值 |
-| 体积余量 | raw 20,671 B / gzip 20,483 B | 上限 − 当前字节 | raw 余量 <8,000 B 警告、<6,000 B 强警告；gzip >284 KiB 预警 |
-| `dist/` 实际产物 | 880,449 B / sha256 `24a8f1e9…` | `Get-ChildItem dist`；`dist/SHA256SUMS.txt` | 与源码重建一致，`build.mjs --check` 绿；`dist/` 未被 git 跟踪 |
-| Service Worker 版本 | `VERSION=371` | `node scripts/check-sw.mjs` | 指纹清单 version=371，57 个预缓存输入一致 |
+| 体积余量 | raw 20,597 B / gzip 20,460 B | 上限 − 当前字节 | raw 余量 <8,000 B 警告、<6,000 B 强警告；gzip >284 KiB 预警 |
+| `dist/` 实际产物 | 880,523 B / sha256 `6e31ebc2…` | `Get-ChildItem dist`；`dist/SHA256SUMS.txt` | 与源码重建一致，`build.mjs --check` 绿；`dist/` 未被 git 跟踪 |
+| Service Worker 版本 | `VERSION=372` | `node scripts/check-sw.mjs` | 指纹清单 version=372，57 个预缓存输入一致 |
 
 ## 2. 测试与门禁
 
@@ -24,7 +24,7 @@
 | 加载脚本 | 52 个（39 项目 + 10 vendor + 3 本地 ngm 包） | `node scripts/check.mjs` 输出「加载 52 个脚本」 | `js/` 下 38 个 `.js`，`ngm.local/` 下 3 个包入口 |
 | 本地包测试 | 3 个包 / 54 项断言 | `node scripts/test-local.mjs` | `@local/core-lease` 23 项 + `@local/core-svg-sanitize` 20 项 + `@local/format-pdf-vector` 11 项；不计入 selftest 断言数 |
 | e2e spec 文件 | 54 个 | `Get-ChildItem tests/e2e -Filter *.spec.mjs` | `tests/e2e/` 顶层另有 `helpers.mjs` + `toolbar.mjs` |
-| e2e 用例 | 225 个声明（224 通过 + 1 跳过，2026-11-30 全量实跑 5.4m，源码入口） | `node scripts/e2e.mjs`；`$env:E2E_ENTRY='dist'; node scripts/e2e.mjs` | 跳过项：`tests/e2e/collab.spec.mjs:777`「离线 5 分钟真实浸泡」，默认 `test.skip(COLLAB_SOAK!=='1')` 不跑；G-05/G-06/D-10 后重跑 |
+| e2e 用例 | 225 个声明（源码入口 224 通过 + 1 跳过，4.9m；dist 入口 218 通过 + 7 跳过，4.4m；2026-11-30 全量实跑） | `node scripts/e2e.mjs`；`$env:E2E_ENTRY='dist'; node scripts/e2e.mjs` | 源码入口跳过项：`tests/e2e/collab.spec.mjs:777`「离线 5 分钟真实浸泡」（`COLLAB_SOAK` 门控）；dist 入口另跳过 3 条 SW 用例（发行版无预缓存输入）与 3 条 file:// 用例 |
 | 契约判据 | 11 项核对 / 0 违约 | `node scripts/check-contracts.mjs` | 规则删空即红 |
 | 插件 API 面 | 31 键 / 31 条清单 / 0 泄漏 / 0 落空 / 0 运行时改写 | `node scripts/check-plugin-api.mjs` | API 1.1.0 / 8 项能力；契约描述漂移 0 处 |
 | 耦合基线 | `coreToFeatures` 21 条（91 次）/ `commonToCore` 3 条（3 次）/ 软调用 13 条 | `node scripts/check.mjs`（9.2、9.4） | 按文件+符号+次数严格相等，只减不增 |

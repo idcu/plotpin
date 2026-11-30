@@ -17,7 +17,7 @@
  *   导航请求            → cache-first + 后台更新（离线立即开；在线时静默刷新缓存里的 index.html），
  *                            未命中且离线时返回离线提示页（200），不是 503。
  */
-const VERSION = '371';
+const VERSION = '372';
 const CACHE = 'plotpin-v' + VERSION;
 /* 运行时回填单独一个缓存：与预缓存清单分开，LRU 淘汰不会误删发行文件 */
 const RT_CACHE = CACHE + '-rt';
@@ -66,8 +66,12 @@ async function precache() {
   /* 属性引号写法与 scripts/check-sw.mjs 的指纹口径一致：双引号 / 单引号 / 无引号都认。
      只认双引号时，把 <script src='x.js'> 改成单引号会让运行时漏缓存，而校验脚本仍认为一致。 */
   const ATTR = /(?:\bsrc|\bhref)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+))/g;
+  /* 只收「像路径」的值：单文件发行版把脚本内联进 index.html 后，这个正则会把压缩代码里的
+     `a.href=...+x` 片段也当成资源（实测 13 条里 8 条是这种垃圾），预缓存必然失败、
+     页面就会一直挂着「离线缓存不完整」。含空白/引号/括号/运算符/模板占位的一律丢弃。 */
+  const PATHLIKE = /^[^\s"'`(){}+,;=$&|<>]+$/;
   const refs = [...html.matchAll(ATTR)].map(m => m[1] ?? m[2] ?? m[3])
-    .filter(u => u && !u.startsWith('#') && !u.startsWith('data:') && !/^[a-z]+:/i.test(u))
+    .filter(u => u && PATHLIKE.test(u) && !u.startsWith('#') && !u.startsWith('data:') && !/^[a-z]+:/i.test(u))
     .map(u => './' + u.replace(/^\.\//, ''));
   const urls = [...new Set(['./', './index.html', './manifest.webmanifest', './icon.svg', './css/style.css', ...refs])];
   /* 单个资源失败不阻断安装流程（Promise.allSettled），但会阻止本次激活（见 install）；
@@ -205,5 +209,9 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  /* 只接管 http(s)：`blob:` 的 origin 会算出内层源（导出下载的 blob URL 因此「同源」），
+     如果也 respondWith，浏览器拿到的就不再是 blob，下载会直接卡住——
+     dist 入口 e2e 的 13 条导出用例就是被这个坑掉的。 */
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   e.respondWith(req.mode === 'navigate' ? handleNavigate(req) : handleAsset(req));
 });

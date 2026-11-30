@@ -33,11 +33,20 @@
     文案含「离线缓存不完整（失败 1/57 项）」、`#precacheAckBtn` 可关闭；离线未命中 `fetch` 抛 `TypeError`（旧实现是 503 HTML）；
     同页 `fetch('/index.html')` 离线仍 200；连拉 100 个资源后运行时缓存稳定在 **80** 条，预缓存条目数不变（58）。
     `sw.spec`（1）+ `sw-atomic`（2）+ `sw-offline`（3）共 6 条 SW 用例全绿。
-- **产物**：`sw.js` VERSION 370→371（`check-sw --update`，57 个预缓存输入一致）；`dist/` 重建为
-  **880,449 B / gzip 286,717 B / sha256 `24a8f1e9…`**（较 G-02 的 879,220 / 286,365 净增 raw 1,229 B、gzip 352 B，
-  全部来自 D-10 的提示横幅与消息通道；G-05/G-06 为纯门禁改动，产物零字节变化）。余量 raw 20,671 B / gzip 20,483 B。
+- **产物**：`sw.js` VERSION 370→372（`check-sw --update`，57 个预缓存输入一致）；`dist/` 重建为
+  **880,523 B / gzip 286,740 B / sha256 `6e31ebc2…`**（较 G-02 的 879,220 / 286,365 净增 raw 1,303 B、gzip 375 B，
+  全部来自 D-10 的提示横幅、消息通道与 1 条 CSS 规则；G-05/G-06 为纯门禁改动，产物零字节变化）。余量 raw 20,597 B / gzip 20,460 B。
 - **验证**：`npm run ci` exit 0；selftest **4,730** 断言 / 179 分区不变（本次不新增断言）；e2e 源码入口全量
-  **224 通过 + 1 跳过（5.4m）**，跳过为 `collab.spec` 的 `COLLAB_SOAK` 5 分钟浸泡。
+  **224 通过 + 1 跳过（4.9m）**，dist 入口 **218 通过 + 7 跳过（4.4m）**，跳过为 `collab.spec` 的 `COLLAB_SOAK` 5 分钟浸泡
+  与 dist 不适用项（3 条 SW + 3 条 file://）。
+- **联调中发现并修掉的三处真问题**（dist 入口从 13 红修到 0 红）：
+  - 常驻横幅原先 `top:8px` 居中，正好压住顶栏的 `#exportBtn`，13 条导出用例点不到按钮；
+    改为 `#precacheBanner{top:auto;bottom:16px}`（与 `#saveBanner`/`#leaseBanner` 同一套底部约定）。
+  - `blob:` URL 的 `origin` 会解析成内层源，被当成同源 GET 接管：加 `http(s)` 协议过滤，
+    导出下载不再经过 SW。
+  - 单文件发行版的 `index.html` 内联了压缩代码，预缓存清单的 `src|href` 正则会把
+    `a.href=...+x` 这类代码片段当资源（13 条里 8 条垃圾），导致 dist 下预缓存必然失败、
+    横幅常驻；加 `PATHLIKE` 过滤后源码入口 56 条真实引用一条不少。
 - **公共抽象清单**：新增钩子 `ui.precacheIncomplete`（core 调 `callHook`，features 注册）；无新增依赖、无 schema 变更、
   无公共 API 扩张（`global` 面与插件 API 31 键不变，`check-plugin-api` 与 `check-contracts` 全绿）。
 - **遗留风险**：G-06 哨兵不覆盖「整段模块漏接但全局名与诊断码都还在」的情形，也不覆盖语义错误
