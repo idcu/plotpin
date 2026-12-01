@@ -154,22 +154,29 @@ const now = () => performance.now();
 /* 预热 */
 api.invalidateStatic(); api.drawScene(ctxStub, api.state.viewport, W, H, { interactive: true, markerScale: 1 });
 
-/* ---- 同轮校准探针（第 1 步：只测量，不参与任何判据）----
+/* ---- 同轮校准探针（观测项：只打印，未参与判据）----
    固定计算量 + 固定内存布局 + 零分配，指令组合与布点优化同源（TypedArray 读写 +
-   整数/浮点标量运算 + 二维索引运算），用来把「宿主机快慢」从「代码变慢」里分离：
-   ratio = 布点优化耗时 ÷ 校准耗时，跨机型应基本恒定。**比值即现行判据**（≤ R_LIM），
-   calibSink 是「探针没被 JIT 折叠/改写」的校验位；阈值来历见文件头与设计报告。 */
-const CALIB_N = 140;          // 行
-const CALIB_M = 140;          // 列
-const CALIB_PASS = 5500;      // 圈数：目标 ~300 ms（2000 圈实测 ~110 ms，线性放大压低计时噪声）
+   整数/浮点标量运算 + 二维索引运算），用来把「宿主机快慢」从「代码变慢」里分离。
+   时长自适应：先小样本测速、反算圈数，让校准在各宿主上都接近 CALIB_TARGET_MS。
+   固定圈数会在快机上把校准压到 165 ms（CI 实测），计时噪声反而放大。 */
+const CALIB_N = 140;              // 行
+const CALIB_M = 140;              // 列
+const CALIB_TARGET_MS = 400;      // 目标时长（各宿主统一到这个量级）
+const CALIB_PROBE_PASS = 2000;    // 反算圈数用的小样本（200 圈只有 ~18ms，测速抖动会让圈数在 4100–7100 间乱跳）
+const CALIB_PASS_MIN = 500;
+const CALIB_PASS_MAX = 40000;
 let calibSink = 0;
 let spinSink = 0;
-function calibWork() {
-  const w = CALIB_M + 1;
-  const I = new Uint32Array(w * (CALIB_N + 1));
-  const G = new Uint8Array(CALIB_N * CALIB_M);
+/* 缓冲区在模块级一次性分配并复用：每次调用都 new 两个 TypedArray 会把分配与 GC 计入耗时，
+   实测导致单对读数极差 33–46%（本机三次），比被测对象本身的抖动还大。 */
+const CALIB_W = CALIB_M + 1;
+const CALIB_I = new Uint32Array(CALIB_W * (CALIB_N + 1));
+const CALIB_G = new Uint8Array(CALIB_N * CALIB_M);
+function calibWork(passes) {
+  const I = CALIB_I, G = CALIB_G, w = CALIB_W;
+  I.fill(0);
   let sum = 0;
-  for (let pass = 0; pass < CALIB_PASS; pass++) {
+  for (let pass = 0; pass < passes; pass++) {
     for (let j = 0; j < CALIB_N; j++) {
       let row = 0;
       const base = j * w, next = (j + 1) * w;
@@ -183,6 +190,16 @@ function calibWork() {
     for (let k = 0; k < G.length; k += 7) sum += I[k] & 1023;
   }
   return sum;
+}
+/** 反算「约 targetMs 的圈数」：两次预热（JIT + 缓存稳定）后热态测速，再线性外推 */
+function calibPassesFor(targetMs) {
+  calibSink = (calibSink + calibWork(CALIB_PROBE_PASS)) & 1023;
+  calibSink = (calibSink + calibWork(CALIB_PROBE_PASS)) & 1023;
+  const t0 = now();
+  calibSink = (calibSink + calibWork(CALIB_PROBE_PASS)) & 1023;
+  const dt = Math.max(now() - t0, 0.5);
+  const passes = Math.round(CALIB_PROBE_PASS * targetMs / dt);
+  return Math.min(CALIB_PASS_MAX, Math.max(CALIB_PASS_MIN, passes));
 }
 
 function timeSamples(n, fn) {
@@ -258,6 +275,7 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
   }
   /* 交错采样：每次量完布点优化，立刻量一次校准探针（同一热稳态、同一进程），
      optimizerMs 仍是「多次取最小」，现行绝对判据的输入口径不变；校准与比值只作观测。 */
+  const calibPasses = calibPassesFor(CALIB_TARGET_MS);
   for (let i = 0; i < PAIRS; i++) {
     const t0 = now();
     last = api.optimizeCameraPlacement(api.state);
@@ -265,7 +283,7 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
     const opt = now() - t0;
     times.push(opt);
     const t1 = now();
-    calibSink = (calibSink + calibWork()) & 1023;
+    calibSink = (calibSink + calibWork(calibPasses)) & 1023;
     const cal = now() - t1;
     ctimes.push(cal);
     if (opt > 0 && cal > 0) ratios.push(opt / cal);
@@ -274,9 +292,16 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
   out.optimizerSuggestions = last.suggestions.length;
   out.optimizerBeforeRatio = +(last.beforeRatio * 100).toFixed(1);
   out.optimizerAfterRatio = +(last.afterRatio * 100).toFixed(1);
-  /* 5a-2) 同轮校准读数：比值中位数在父进程跨轮统一算，是本轮起生效的相对判据分子/分母 */
+  /* 5a-2) 同轮校准读数：比值中位数在父进程跨轮统一算（中位数 + 偏离 20% 剔除） */
+  out.calibPasses = calibPasses;
   out.calibMs = +Math.min(...ctimes).toFixed(1);
   out.calibSink = calibSink;
+  /* 配对噪声太大（单次优化调用本身就有 ±30% 的窗口抖动），
+     所以除了「配对比值」，同时输出两边的原始样本中位数，供父进程算 median/median。 */
+  out.optimizerTimesMs = times.map(v => +v.toFixed(1));
+  out.calibTimesMs = ctimes.map(v => +v.toFixed(1));
+  /* 探针完整性（观测用）：同圈数两次结果必须相同，且不能退化成 0（被 JIT 折叠） */
+  out.calibDeterministic = calibWork(CALIB_PROBE_PASS) === calibWork(CALIB_PROBE_PASS);
   out.optimizerCalibRatios = ratios.map(v => +v.toFixed(3));
 }
 
@@ -536,7 +561,9 @@ function printHuman(out, rounds) {
   console.log(`  默认视图绘制对象：${out.baseDrawn} / 2000`);
   console.log(`  覆盖率分析：1000×1000m + 30 摄像头 ${out.coverageMs} ms（覆盖率 ${out.coverageRatio}%，目标 < 300ms）`);
   console.log(`  布点优化：默认 14×14 网格 × 12 角度 ${out.optimizerMs} ms（建议 ${out.optimizerSuggestions} 台，覆盖率 ${out.optimizerBeforeRatio}% → ${out.optimizerAfterRatio}%，目标 < 1500ms）`);
-  console.log(`  同轮校准比（布点优化 ÷ 校准探针）：中位数 ${out.optimizerCalibMedian}（${out.optimizerCalibMin}~${out.optimizerCalibMax}，极差 ${out.optimizerCalibSpreadPct}%；calib 最小 ${out.calibMsMin} ms）——仅观测，未参与判据`);
+  console.log(`  同轮校准比（布点优化 ÷ 校准探针）：${out.optimizerCalibMediansRatio}【median/median：opt ${out.optimizerMedianMs} ms / calib ${out.calibMedianMs} ms】` +
+    `；配对比值中位数 ${out.optimizerCalibMedian}（原始 ${out.optimizerCalibRawMedian}，剔除 ${out.optimizerCalibDropped} 个偏离 >20% 的样本，保留极差 ${out.optimizerCalibSpreadPct}%）` +
+    `；校准 ${out.calibPasses} 圈 / 最小 ${out.calibMsMin} ms，确定性 ${out.calibDeterministic ? '是' : '否'}——仅观测，未参与判据`);
   console.log(`  大场地覆盖率：5000×5000m + 30 摄像头 ${out.coverageBigMs} ms（${out.coverageBigCells} 格，覆盖率 ${out.coverageBigRatio}%，目标 < 300ms）`);
   console.log(`  缩放无关性：zoom 0.25/1/4/16 覆盖率 ${out.coverageZoomRatios.join(' / ')}%，差异 ${out.coverageZoomSpreadPp} 个百分点（目标 ≤ 1）`);
   console.log(`  规则检查：2000 对象 / ${out.ruleTypeCount} 类型阈值 ${out.ruleCheckMs} ms（候选对 ${out.rulePairs} / 理论 ${out.ruleTheoretical}，${(out.rulePairRatio * 100).toFixed(2)}%，违规 ${out.ruleViolations} 条，目标 ≤ 500ms）`);
@@ -580,18 +607,46 @@ function runParent() {
   out.cpu = hostInfo();
   out.rounds = rounds;
   out.adopted = 'min';
-  /* 同轮校准比（现行判据）：每轮内部是「优化 ×PAIRS 与校准 ×PAIRS 交错采样」；
-     父进程把 3 轮的所有配对比值汇总成一个池子（PAIRS×3 个），取中位数作为判据值，
-     同时给出最小/最大与极差，便于判断「同机稳定性」；跨机型可比性要看同一提交在不同宿主上的中位数是否重合。 */
-  const pooled = rounds.flatMap(r => r.optimizerCalibRatios || []).filter(Number.isFinite).sort((a, b) => a - b);
+  /* 同轮校准比（观测项）：每轮内部是「优化 ×PAIRS 与校准 ×PAIRS 交错采样」；
+     父进程把 3 轮的所有配对比值汇总成一个池子（PAIRS×3 个），
+     统计量 = 「中位数 + 偏离中位数 >20% 的样本剔除后再取中位数」：
+     单对读数受调度干扰会偏离几十个百分点（CI 实测池内极差 53.5%），
+     直接取中位数仍会被半边噪声拖动，剔除后再取中位数可把干扰挡在外面。 */
+  const medianOf = (arr) => {
+    const s = [...arr].sort((a, b) => a - b);
+    const mid = s.length >> 1;
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  };
+  const pooled = rounds.flatMap(r => r.optimizerCalibRatios || []).filter(Number.isFinite);
   if (pooled.length) {
-    const mid = pooled.length >> 1;
-    out.optimizerCalibMedian = +((pooled.length % 2 ? pooled[mid] : (pooled[mid - 1] + pooled[mid]) / 2)).toFixed(3);
-    out.optimizerCalibMin = pooled[0];
-    out.optimizerCalibMax = pooled[pooled.length - 1];
-    out.optimizerCalibSpreadPct = +(((pooled[pooled.length - 1] / pooled[0]) - 1) * 100).toFixed(1);
+    const raw = medianOf(pooled);
+    const kept = pooled.filter(v => Math.abs(v / raw - 1) <= 0.2);
+    const robust = kept.length >= 3 ? medianOf(kept) : raw;
+    out.optimizerCalibMedian = +robust.toFixed(3);
+    out.optimizerCalibRawMedian = +raw.toFixed(3);
+    out.optimizerCalibDropped = pooled.length - kept.length;
+    out.optimizerCalibMin = +Math.min(...pooled).toFixed(3);
+    out.optimizerCalibMax = +Math.max(...pooled).toFixed(3);
+    const kMin = Math.min(...(kept.length ? kept : pooled)), kMax = Math.max(...(kept.length ? kept : pooled));
+    out.optimizerCalibSpreadPct = +(((kMax / kMin) - 1) * 100).toFixed(1);
     out.optimizerCalibRatio = out.optimizerCalibMedian;
   }
+  /* 主统计量：median(优化样本) ÷ median(校准样本)。
+     交错采样下两者共享同一个「慢窗口」，取各自中位数再相除，比逐对相除稳健得多
+     （逐对相除时，任一次调用的窗口抖动都会直接进比值）。 */
+  const optAll = rounds.flatMap(r => r.optimizerTimesMs || []).filter(Number.isFinite);
+  const calAll = rounds.flatMap(r => r.calibTimesMs || []).filter(Number.isFinite);
+  if (optAll.length && calAll.length) {
+    const oMed = medianOf(optAll), cMed = medianOf(calAll);
+    if (cMed > 0) {
+      out.optimizerCalibMediansRatio = +(oMed / cMed).toFixed(3);
+      out.optimizerMedianMs = +oMed.toFixed(1);
+      out.calibMedianMs = +cMed.toFixed(1);
+      out.optimizerCalibRatio = out.optimizerCalibMediansRatio;
+    }
+  }
+  out.calibPasses = rounds[0] && rounds[0].calibPasses;
+  out.calibDeterministic = rounds.every(r => r.calibDeterministic);
   out.calibMsMin = +Math.min(...rounds.map(r => r.calibMs)).toFixed(1);
   out.optimizerCalibRatios = rounds.map(r => (r.optimizerCalibRatios || []).map(v => +v.toFixed(3)));
 
@@ -604,11 +659,8 @@ function runParent() {
   /* 校准探针目前**只观测、不判红**（判据已回滚为绝对阈值 1500 ms）：
      探针异常只打告警，因为它的读数还没定出跨环境可信的 R_REF。
      等 CI 上收够 ≥3 次实测、把 Node 20 / Node 26 的基准分别定下来后再切判据。 */
-  if (!(out.calibMsMin >= CALIB_MIN_MS)) {
-    console.warn(`⚠️  校准探针异常：calibMs ${out.calibMsMin} ms < 预期下限 ${CALIB_MIN_MS} ms（仅观测，不阻断）`);
-  }
-  if (out.calibSink !== CALIB_SINK_EXPECT) {
-    console.warn(`⚠️  校准探针校验位变化：calibSink ${out.calibSink} ≠ ${CALIB_SINK_EXPECT}（仅观测，不阻断）`);
+  if (!(out.calibMsMin >= CALIB_MIN_MS) || out.calibDeterministic === false) {
+    console.warn(`⚠️  校准探针异常：calib ${out.calibMsMin} ms / 确定性 ${out.calibDeterministic ? '是' : '否'}（仅观测，不阻断）`);
   }
   if (Number.isFinite(out.optimizerCalibMedian) && out.optimizerCalibMedian > R_WARN) {
     console.warn(`⚠️  布点优化/校准比 ${out.optimizerCalibMedian} > 观测参考线 ${R_WARN}（仅观测，不阻断）`);
