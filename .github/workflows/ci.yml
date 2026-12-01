@@ -38,14 +38,14 @@ jobs:
         run: node scripts/check-sw.mjs
       - name: 语法 / 入口 / 离线引用 / 断言数 / 逻辑层自测（--selftest）
         run: node scripts/check.mjs --selftest
-      # 已知环境性抖动（判定见 docs/known-issues.md §4.3，与文件头 D2 决策一致）：
-      # `布点优化 ≤ 1500 ms` 量的是 vm 沙箱内纯单线程 CPU 循环，只受宿主机单核吞吐影响。
-      # 2026-12-01 实测同源码在托管 runner 上 1292.0–1682.8 ms 摆动（EPYC 9V74 绿，
-      # EPYC 7763 与 Xeon 8370C 红，2/4 红）；同机 A/B 证明非代码回归。
-      # 曾试改「布点优化 ÷ 同轮校准探针 ≤ 3.83」，当天因 CI 反例回滚（EPYC 9V45 上 3.837，
-      # 超出 0.2%），见 docs/plans/bench-relative-gate-2026-12-01.md。现判据仍是 1500 ms，
-      # 探针只打印观测值；本 job 红只作参考，发布门禁以本地 `npm run ci` 为准。
-      - name: 渲染基准（avg / P95 / 静态重建 / heapUsed 阈值门禁）
+      # 布点优化用「同轮校准相对判据」（2026-12-01 切换，来历见 docs/plans/bench-relative-gate-2026-12-01.md）：
+      #   比值 ≤ 8.6（Node 20）/ ≤ 3.6（Node 26），参考线 7.9 / 3.01，
+      #   另保留 optimizerMs ≤ 4000 ms 绝对兜底与「探针失效」守卫（calibMs ≥ 50 ms + 两次同工作量一致）。
+      # 起因：原绝对阈值 1500 ms 只受宿主机单核吞吐影响——7 次实测样本里 4 次判红（EPYC 7763 / 9V74），
+      #   而比值口径同机型重复性 ≤3.7%（9V74 绝对差 29% 时比值只差 0.5%）。
+      # 已知取舍：灵敏度 1.26–1.59×，1.2× 小幅回归不再拦截（×1.4 必红，本地实测 3.709 > 3.6）。
+      # 本 job 红仍只作参考，发布门禁以本地 `npm run ci` 为准（文件头 D2 决策）。
+      - name: 渲染基准（avg / P95 / 静态重建 / heapUsed / 布点优化相对判据）
         run: node scripts/bench.mjs
       - name: 单文件发行包校验（源重建 ↔ dist-manifest 登记哈希）
         run: node scripts/build.mjs --check
