@@ -18,26 +18,30 @@
  *   直接全量帧    ≤ 60ms（导出/打印路径）
  *   heapUsed      ≤ 64MB
  *   覆盖率分析    ≤ 300ms
- *   布点优化      ≤ 3.6（Node 26）/ 8.6（Node 20）× 同轮校准探针（相对判据，见下）
+ *   布点优化      ≤ 2.60 × 同形探针 v2（相对判据，不分 Node 大版本，见下）
  *   布点优化兜底  ≤ 4000ms（绝对值，防探针异常时静默放过）
- *   校准探针守卫  calibMs ≥ 50ms 且两次同工作量结果一致（否则判红「探针失效」）
+ *   探针守卫      v2 探针 ≥ 50ms 且固定工作量校验位三轮一致；v1 探针 ≥ 50ms 且两次同工作量结果一致
+ *   v1 校准比     只打印 + 参考线告警（不判红）
  *   规则检查      ≤ 500ms（2000 对象 / 30 类型阈值）
  *   视口裁剪      ≥ 60%
  * 任一阻断项超出 → 退出码 1，并打印实测值 / 阈值 / 超出比例。
  *
  * 2026-11-14：阈值数值不变，改为「3 轮独立进程取各指标最小值」再判定，以压掉单轮抖动。
- * 2026-12-01：布点优化改「同轮校准相对判据」。原绝对阈值 1500ms 只受宿主机单核吞吐影响，
+ * 2026-12-01（第一步）：布点优化改「同轮校准相对判据」。原绝对阈值 1500ms 只受宿主机单核吞吐影响，
  *   同源码在托管 runner 上 1292–1704 ms 摆动（7 次 CI 里 4 次判红），而比值口径同机型重复性 ≤3.7%。
- *   现行判据：比值 ≤ LIMITS_BY_NODE[Node 大版本].lim（Node 26 = 3.6 / Node 20 = 8.6），
- *   另保留 4000ms 绝对兜底与「探针失效」守卫。已知取舍：灵敏度 1.26–1.59×，
- *   1.2× 这类小幅回归不再拦截。判据来历见 docs/plans/bench-relative-gate-2026-12-01.md。
+ * 2026-12-01（第二步，现行）：分母换成与优化器内核同形的 v2 探针，判据 ≤ 2.60（不分 Node 大版本）。
+ *   v1 探针是纯标量循环，跨机型残差 18.2%（CI 6.249–7.389），灵敏度只到 1.26–1.59×，1.2× 抓不住；
+ *   v2 把 Math.hypot/atan2 与逐格分配这类真正的大头一起量进去后，跨机型残差 3.9%、同机型 0.7%，
+ *   于是判据可以收紧到 ×1.2 必红（负控实测 2.755–2.895）。v1 比值降级为只打印 + 参考线告警。
+ *   来历与取样见 docs/plans/bench-relative-gate-2026-12-01.md §13。
+ *   **硬规矩**：若合法读数超过 2.60，先复核探针与取样（同机型重复性、固定工作量校验位），
+ *   **不得放宽 lim**——放宽等于把刚拿到的灵敏度又还回去。
  *   CI=true 时禁止 --no-gate / PERF_NO_GATE（不允许 CI 关闸）。
  *
- * 2026-12-01（v2 探针，观测中）：v1 探针是纯标量循环，与优化器的耗时结构差得远——
- *   优化器的大头在「每格一次数组字面量分配 + Math.hypot / Math.atan2 + 14×14×12 的候选扫描」。
- *   新增 v2 探针逐项同形复制该内核（140×140 覆盖率格 + 积分图上界剪枝 + pointInFootprint），
- *   与 v1 并行打印、**不参与判定**；判据仍是 R_LIM(Node 26)=3.6 / R_LIM(Node 20)=8.6。
- *   负控 BENCH_SLOW_OPT=k 改为按「本次真实耗时」等比追加，保证 k=1.2 真的是 +20%。
+ * 2026-12-01（v2 探针仪器）：优化器的耗时大头在「每格一次数组字面量分配 + Math.hypot / Math.atan2
+ *   + 14×14×12 的候选扫描」，v2 逐项同形复制该内核（140×140 覆盖率格 + 积分图上界剪枝 +
+ *   直接复用产物里的 pointInFootprint）。负控 BENCH_SLOW_OPT=k 按「本次真实耗时」等比追加，
+ *   保证 k=1.2 真的是 +20%（原先按开跑前一次性基准换算，实际只抬升约 13%）。
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -50,36 +54,36 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const SELF = fileURLToPath(import.meta.url);
 const ROUNDS = 3;
-/* 每轮的「优化 × 校准」交错配对数：与既有 optimizerMs 的采样次数保持一致（3 次取最小），
-   这样绝对兜底的输入样本数不变，只用新增的校准读数算比值（3 轮 × 3 对 = 9 对取中位数） */
-const PAIRS = 3;
+/* 每轮的「优化 × 探针」交错配对数：3 轮 × 5 对 = 15 对参与中位数。
+   2026-12-01 从 3 提到 5：分母（v2 探针单次约 400–450 ms）比分子（优化约 1 s）短，
+   单次读数更容易被负载/GC 抬高，实测出现过「×1.2 负控比值被稀释到 2.433」的假阴性；
+   15 对的中位数把这个尾巴压住（判据与工作量口径都不变，只是取样更密）。 */
+const PAIRS = 5;
 
-/* ---- 布点优化的同轮校准相对判据（2026-12-01 切换）----
+/* ---- 布点优化的相对判据（2026-12-01 二次切换：分母换成同形 v2 探针）----
    绝对耗时判据（≤1500 ms）在托管 runner 上受宿主机机型影响：同一份源码实测 1292.0–1682.8 ms
-   （EPYC 9V74 / EPYC 7763 / Xeon 8370C，见 docs/known-issues.md §4.3），快机余量仅 ~13%，
-   宿主机慢 15% 就翻红。改用「布点优化 ÷ 同轮校准探针」的比值，把宿主快慢约掉。
-   阈值来历：本机（i5-11400 / Node 26）五次池化中位数 3.005–3.165（极差 5.3%，均值 3.06）；
-   留 25% 余量覆盖同机噪声（5.3%）+ 跨机型残差（代理估计 ≤16%）+ 宽松带。
-   灵敏度：1.2× 拖慢落告警带，1.4× 拖慢必红（详见 docs/plans/bench-relative-gate-2026-12-01.md）。 */
-/* ---- 布点优化的同轮校准相对判据（观测中，判据暂未切换）----
-   绝对耗时判据（≤1500 ms）在托管 runner 上受宿主机机型影响：同一份源码实测 1292.0–1682.8 ms
-   （EPYC 9V74 / EPYC 7763 / Xeon 8370C，见 docs/known-issues.md §4.3），快机余量仅 ~13%，
-   宿主机慢 15% 就翻红。计划改用「布点优化 ÷ 同轮校准探针」的比值把宿主快慢约掉。
-   2026-12-01 首次切换（R_LIM=3.83）在 CI 上被判红：同源码本机 Node 26 比值 3.05–3.17，
-   CI Node 20 / EPYC 9V45 为 3.837（超出 0.2%），证明比值还存在「V8 版本 + 宿主」双因素偏移。
-   故**判据已回滚为 1500 ms**，比值先只观测：探针已改时长自适应与稳健统计，
-   R_REF 按 Node 大版本分别登记（见下），收够 ≥3 次 CI 实测后才定 R_LIM。
-   设计见 docs/plans/bench-relative-gate-2026-12-01.md。 */
-/* 按 Node 大版本分建基准：比值同时受宿主 CPU 与 V8 版本影响，单一阈值在双环境下必然误判。
-   实测（2026-12-01，固定 6000 圈口径）：Node 20 七次 CI 样本 5.411–6.824（跨机型残差 26.1%，
-   同机型重复性 ≤3.7%），Node 26 本机五次 2.630–2.877。
-   ref 取「观测最大 × 1.05 抽样裕度」，lim = ref × 1.20。未登记的版本不做判定（只告警）。 */
-const LIMITS_BY_NODE = {
-  '26': { ref: 2.738, lim: 3.6, warn: 3.01 },   // i5-11400，五次中位数；lim = ref × 1.26
-  '20': { ref: 7.17, lim: 8.6, warn: 7.9 }      // CI 七次样本，观测最大 6.824 × 1.05；lim = ref × 1.20
+   （EPYC 9V74 / EPYC 7763 / Xeon 8370C，见 docs/known-issues.md §4.3），快机余量仅 ~13%。
+   第一版相对判据（分母 = 纯标量 v1 探针，按 Node 大版本分建 3.6 / 8.6）已消除宿主快慢，
+   但残差仍有 18.2%：v1 只量算术吞吐，优化器真正的耗时大头（每格一次数组字面量分配 +
+   Math.hypot/Math.atan2 + 候选扫描的访存形态）跨机型差异远大于标量循环。
+   分母换成与优化器内核同形的 v2 探针后（140×140 覆盖率格 + 积分图剪枝 + pointInFootprint）：
+     本地 Node 26 二十次 2.211–2.450（中位 2.355）；CI Node 20 四样本 2.334–2.425（残差 3.9%，
+     同机型重复性 0.7%，对照 v1 同批 18.2% / 2.5%）。Node 20 与 Node 26 已基本重合，
+     因此**不分 Node 大版本**，单一判据即可。
+   ref = 观测最大 2.45（n=24：本地 20 + CI 4）；lim = 2.60 取「合法上界 2.450」与
+   「×1.2 负控实测下界 2.755」的中点，两侧余量约 +6.1% / +6.0%；
+   warn = 2.50（超过只告警）。负控 ×1.2 必红（最低合法读数 2.211 × 1.2 = 2.653 > 2.60）。
+   统计量 = 「背靠背配对 → 逐对相除 → 中位数 + 剔除偏离 >20%」：一对只隔一次探针调用，
+   负载尖峰很难只砸中一边；median/median 作为交叉核对同时打印（两者期望相同）。
+   来历与取样见 docs/plans/bench-relative-gate-2026-12-01.md §13。 */
+const PROBE_V2_LIMIT = { ref: 2.45, lim: 2.60, warn: 2.50 };
+/* v1 探针（纯标量循环）的基准只留作参考线：跨机型残差 18.2%，按 Node 大版本分登，
+   比值只打印 + 超过参考线告警，**不再判红**。v1 的绝对耗时仍进 4000ms 兜底。 */
+const V1_REFERENCE_BY_NODE = {
+  '26': { ref: 2.738, warn: 3.01 },   // i5-11400，五次中位数
+  '20': { ref: 7.17, warn: 7.9 }      // CI 七次样本，观测最大 6.824 × 1.05
 };
-const R_WARN_FACTOR = 1.10;    // 参考线系数（ref × 1.10），超过只告警
-const CALIB_MIN_MS = 50;       // 探针异常判据：校准耗时下限
+const CALIB_MIN_MS = 50;       // 探针异常判据：探针耗时下限（v1 / v2 共用）
 const OPT_FLOOR_MS = 4000;     // 绝对兜底：防探针自身异常（比值失真）时静默放过
 
 /* 父进程只负责「编排 3 轮 + 取最小值 + 判定」；真正测量在 BENCH_CHILD=1 的子进程里。 */
@@ -672,7 +676,7 @@ function gateList(out) {
     { name: '直接全量帧', value: out.directMs, limit: 60, op: '≤', unit: 'ms' },
     { name: 'heapUsed', value: out.heapUsedMB, limit: 64, op: '≤', unit: 'MB' },
     { name: '覆盖率分析', value: out.coverageMs, limit: 300, op: '≤', unit: 'ms' },
-    { name: '布点优化/校准比(14×14×12 ÷ 探针)', value: out.optimizerCalibMediansRatio, limit: out.nodeLimit ? out.nodeLimit.lim : Infinity, op: '≤', unit: '' },
+    { name: '布点优化/探针v2比(14×14×12 ÷ 同形探针)', value: out.optimizerProbeV2Ratio, limit: PROBE_V2_LIMIT.lim, op: '≤', unit: '' },
     { name: '布点优化兜底(绝对值)', value: out.optimizerMs, limit: OPT_FLOOR_MS, op: '≤', unit: 'ms' },
     { name: '大场地覆盖率分析', value: out.coverageBigMs, limit: 300, op: '≤', unit: 'ms' },
     { name: '覆盖率缩放差异', value: out.coverageZoomSpreadPp, limit: 1, op: '≤', unit: 'pp' },
@@ -699,16 +703,17 @@ function printHuman(out, rounds) {
   console.log(`  默认视图绘制对象：${out.baseDrawn} / 2000`);
   console.log(`  覆盖率分析：1000×1000m + 30 摄像头 ${out.coverageMs} ms（覆盖率 ${out.coverageRatio}%，目标 < 300ms）`);
   console.log(`  布点优化：默认 14×14 网格 × 12 角度 ${out.optimizerMs} ms（建议 ${out.optimizerSuggestions} 台，覆盖率 ${out.optimizerBeforeRatio}% → ${out.optimizerAfterRatio}%；兜底 ≤ ${OPT_FLOOR_MS}ms）`);
-  console.log(`  同轮校准比（布点优化 ÷ 校准探针）：${out.optimizerCalibMediansRatio}【median/median：opt ${out.optimizerMedianMs} ms / calib ${out.calibMedianMs} ms】` +
+  console.log(`  布点优化/探针 v2 比（**本门禁判据**）：${out.optimizerProbeV2Ratio}【逐对相除后取中位数，${out.optimizerProbeV2Dropped} 个偏离 >20% 样本已剔除，保留极差 ${out.optimizerProbeV2SpreadPct}%】` +
+    `；交叉核对 median/median ${out.optimizerProbeV2MediansRatio}（opt ${out.optimizerMedianMs} ms / probe ${out.probeV2MedianMs} ms）` +
+    `；探针最小 ${out.probeV2Ms} ms / 固定工作量校验位 ${out.probeV2Sink}${out.probeV2Deterministic ? '（三轮一致）' : '（三轮不一致）'}`);
+  console.log(`  归一化：R_REF = ${PROBE_V2_LIMIT.ref}（不分 Node 大版本）→ 本次 ${out.probeV2Normalized}×`
+    + `（判据 ${PROBE_V2_LIMIT.lim}，参考线 ${PROBE_V2_LIMIT.warn}；合法读数超过判据时先复核探针与取样，不得放宽 lim）`);
+  console.log(`  v1 校准比（只打印 / 不判红）：${out.optimizerCalibMediansRatio}【median/median：opt ${out.optimizerMedianMs} ms / calib ${out.calibMedianMs} ms】` +
     `；配对比值中位数 ${out.optimizerCalibMedian}（原始 ${out.optimizerCalibRawMedian}，剔除 ${out.optimizerCalibDropped} 个偏离 >20% 的样本，保留极差 ${out.optimizerCalibSpreadPct}%）` +
-    `；校准 ${out.calibPasses} 圈 / 最小 ${out.calibMsMin} ms，确定性 ${out.calibDeterministic ? '是' : '否'}——比值为本门禁判据`);
-  console.log(out.nodeLimit
-    ? `  归一化：R_REF(Node ${out.nodeMajor}) = ${out.nodeLimit.ref} → 本次 ${out.optimizerCalibNormalized}×（判据 ${out.nodeLimit.lim}，参考线 ${out.nodeLimit.warn}）`
-    : `  归一化：Node ${out.nodeMajor} 的 R_REF 未登记（只跑绝对兜底，比值不判定）`);
-  console.log(`  探针 v2（与布点优化同形：14×14 候选 × 12 角度 × 140×140 格 + 积分图剪枝 + pointInFootprint）：`
-    + `median ${out.probeV2MedianMs} ms × ${out.probeV2Passes} 圈（最小 ${out.probeV2Ms} ms）`
-    + `；比值 ${out.optimizerProbeV2MediansRatio}（配对比值中位数 ${out.optimizerProbeV2Median}，剔除 ${out.optimizerProbeV2Dropped} 个偏离 >20%，`
-    + `保留极差 ${out.optimizerProbeV2SpreadPct}%，固定工作量校验位 ${out.probeV2Sink}${out.probeV2Deterministic ? ' 三轮一致' : ' 三轮不一致'}）——仅观测，不参与判定`);
+    `；校准 ${out.calibPasses} 圈 / 最小 ${out.calibMsMin} ms，确定性 ${out.calibDeterministic ? '是' : '否'}`
+    + (out.v1Reference ? `；参考线 Node ${out.nodeMajor} = ${out.v1Reference.warn}` : '；该 Node 大版本未登记参考线'));
+  console.log(`  探针 v2 内核（与布点优化同形：14×14 候选 × 12 角度 × 140×140 格 + 积分图剪枝 + pointInFootprint）：`
+    + `${out.probeV2Passes} 圈，最小 ${out.probeV2Ms} ms；比值按「背靠背配对后逐对相除」统计，负载尖峰很难只砸中一边`);
   console.log(`  大场地覆盖率：5000×5000m + 30 摄像头 ${out.coverageBigMs} ms（${out.coverageBigCells} 格，覆盖率 ${out.coverageBigRatio}%，目标 < 300ms）`);
   console.log(`  缩放无关性：zoom 0.25/1/4/16 覆盖率 ${out.coverageZoomRatios.join(' / ')}%，差异 ${out.coverageZoomSpreadPp} 个百分点（目标 ≤ 1）`);
   console.log(`  规则检查：2000 对象 / ${out.ruleTypeCount} 类型阈值 ${out.ruleCheckMs} ms（候选对 ${out.rulePairs} / 理论 ${out.ruleTheoretical}，${(out.rulePairRatio * 100).toFixed(2)}%，违规 ${out.ruleViolations} 条，目标 ≤ 500ms）`);
@@ -801,11 +806,17 @@ function runParent() {
       out.probeV2MedianMs = +pMed.toFixed(1);
     }
   }
+  /* 主统计量 v2：逐对相除后取「中位数 + 偏离 >20% 剔除」。
+     交错采样里一对是背靠背（约 1.4 s 窗口），负载尖峰很难只砸中其中一边；
+     而 median/median 是两次独立的 15 样本中位数相除，实测同一次负载下会一起被抬高且幅度不一致
+     （本机实测合法读数 median/median 曾到 2.588，配对比值只有 2.361）。两者期望相同，
+     所以判据数值（2.45 / 2.60）不受影响，只是把估计量换成抗负载尾巴的那个。 */
   const v2pooled = rounds.flatMap(r => r.optimizerProbeV2Ratios || []).filter(Number.isFinite);
   if (v2pooled.length) {
     const raw = medianOf(v2pooled);
     const kept = v2pooled.filter(v => Math.abs(v / raw - 1) <= 0.2);
-    out.optimizerProbeV2Median = +(kept.length >= 3 ? medianOf(kept) : raw).toFixed(3);
+    out.optimizerProbeV2Ratio = +(kept.length >= 3 ? medianOf(kept) : raw).toFixed(3);
+    out.optimizerProbeV2RawMedian = +raw.toFixed(3);
     out.optimizerProbeV2Dropped = v2pooled.length - kept.length;
     const kMin = Math.min(...(kept.length ? kept : v2pooled)), kMax = Math.max(...(kept.length ? kept : v2pooled));
     out.optimizerProbeV2SpreadPct = +(((kMax / kMin) - 1) * 100).toFixed(1);
@@ -815,11 +826,14 @@ function runParent() {
   /* 固定工作量校验：三轮（三个独立进程）的校验位必须完全一致 */
   out.probeV2Sink = rounds[0] && rounds[0].probeV2Sink;
   out.probeV2Deterministic = rounds.every(r => r.probeV2Sink === out.probeV2Sink);
-  /* 按 Node 大版本取阈值：未实测的版本只打印「未登记」，不做判定 */
+  /* 判据：v2 比值 ≤ PROBE_V2_LIMIT.lim，不分 Node 大版本；v1 比值按 Node 大版本取参考线（只告警） */
   out.nodeMajor = process.versions.node.split('.')[0];
-  out.nodeLimit = Object.prototype.hasOwnProperty.call(LIMITS_BY_NODE, out.nodeMajor) ? LIMITS_BY_NODE[out.nodeMajor] : null;
-  out.optimizerCalibNormalized = out.nodeLimit && Number.isFinite(out.optimizerCalibMediansRatio)
-    ? +(out.optimizerCalibMediansRatio / out.nodeLimit.ref).toFixed(3)
+  out.probeV2Limit = PROBE_V2_LIMIT;
+  out.probeV2Normalized = Number.isFinite(out.optimizerProbeV2Ratio)
+    ? +(out.optimizerProbeV2Ratio / PROBE_V2_LIMIT.ref).toFixed(3)
+    : null;
+  out.v1Reference = Object.prototype.hasOwnProperty.call(V1_REFERENCE_BY_NODE, out.nodeMajor)
+    ? V1_REFERENCE_BY_NODE[out.nodeMajor]
     : null;
   out.calibMsMin = +Math.min(...rounds.map(r => r.calibMs)).toFixed(1);
   out.optimizerCalibRatios = rounds.map(r => (r.optimizerCalibRatios || []).map(v => +v.toFixed(3)));
@@ -830,22 +844,31 @@ function runParent() {
   if (noGate) process.exit(0);
   const failed = [];
   if (!out.svgRejectContains64KB) failed.push('❌ SVG 超限样本未被 64 KB 上限拒绝（安全边界失效）');
-  /* 探针守卫：校准读数是比值判据的分母，被 JIT 折叠或耗时崩塌时必须判红，
-     否则比值会失真成「看起来很快」而静默放过。 */
+  /* 探针守卫：v2 探针已是判据的分母，耗时崩塌 / 固定工作量被改（校验位不一致）必须判红，
+     否则比值会失真成「看起来很快」而静默放过。v1 只打印，守卫保留但降为告警。 */
+  if (!(out.probeV2Ms >= CALIB_MIN_MS) || out.probeV2Deterministic === false) {
+    failed.push(`❌ v2 探针失效：probe ${out.probeV2Ms} ms / 固定工作量校验位 ${out.probeV2Sink}`
+      + `${out.probeV2Deterministic ? '（三轮一致）' : '（三轮不一致）'}（比值判据不可信）`);
+  }
+  if (!Number.isFinite(out.optimizerProbeV2Ratio)) {
+    failed.push('❌ 布点优化/探针 v2 比缺失（探针未运行）');
+  }
   if (!(out.calibMsMin >= CALIB_MIN_MS) || out.calibDeterministic === false) {
-    failed.push(`❌ 校准探针失效：calib ${out.calibMsMin} ms / 确定性 ${out.calibDeterministic ? '是' : '否'}（比值判据不可信）`);
+    console.warn(`⚠️  v1 校准探针异常：calib ${out.calibMsMin} ms / 确定性 ${out.calibDeterministic ? '是' : '否'}`
+      + '（该比值已不判红，仅提示参考线读数可能失真）');
   }
-  if (!Number.isFinite(out.optimizerCalibMediansRatio)) {
-    failed.push('❌ 同轮校准比缺失（探针未运行）');
+  if (Number.isFinite(out.optimizerCalibMediansRatio)) {
+    if (!out.v1Reference) {
+      console.warn(`⚠️  Node ${out.nodeMajor} 的 v1 参考线未登记（v1 比值只打印，不判定）`);
+    } else if (out.optimizerCalibMediansRatio > out.v1Reference.warn) {
+      console.warn(`⚠️  v1 校准比 ${out.optimizerCalibMediansRatio} > 参考线 ${out.v1Reference.warn}（仅告警，判据看 v2 探针比 ${PROBE_V2_LIMIT.lim}）`);
+    }
   }
-  if (out.probeV2Deterministic === false) {
-    console.warn(`⚠️  v2 探针固定工作量校验失败（三轮校验位不一致，读数 ${out.probeV2Sink}）：比值仅供参考，不参与判定`);
-  }
-  if (!out.nodeLimit) {
-    console.warn(`⚠️  Node ${out.nodeMajor} 的 R_REF/LIM 未登记（只跑绝对兜底 ${OPT_FLOOR_MS} ms，比值不判定）——`
-      + '新增 Node 大版本时需按实测补登 LIMITS_BY_NODE');
-  } else if (out.optimizerCalibMediansRatio > out.nodeLimit.warn && out.optimizerCalibMediansRatio <= out.nodeLimit.lim) {
-    console.warn(`⚠️  布点优化/校准比 ${out.optimizerCalibMediansRatio} > 参考线 ${out.nodeLimit.warn}（判红线 ${out.nodeLimit.lim}，仅告警不阻断）`);
+  if (Number.isFinite(out.optimizerProbeV2Ratio)
+    && out.optimizerProbeV2Ratio > PROBE_V2_LIMIT.warn
+    && out.optimizerProbeV2Ratio <= PROBE_V2_LIMIT.lim) {
+    console.warn(`⚠️  布点优化/探针 v2 比 ${out.optimizerProbeV2Ratio} > 参考线 ${PROBE_V2_LIMIT.warn}`
+      + `（判红线 ${PROBE_V2_LIMIT.lim}，仅告警不阻断；若后续合法读数反复贴近或超过判红线，先复核探针与取样，不得放宽 lim）`);
   }
   for (const g of gateList(out)) {
     const bad = g.op === '≤' ? g.value > g.limit : g.value < g.limit;
