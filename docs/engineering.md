@@ -12,18 +12,18 @@
 index.html            唯一入口（51 个 classic <script> 按序加载，无内联脚本）
 sw.js                 Service Worker（必须在站点根目录，VERSION='359'）
 js/common/            第 0 层：纯数据/算法/适配器，不依赖 core/features（9 文件 / 3,180 行）
-js/core/              第 1 层：状态、模型、渲染、交互、持久化（14 文件 / 8,700 行）
-js/features/          第 2 层：页面级功能（导出、面板、规则、插件…，15 文件 / 8,985 行）
+js/core/              第 1 层：状态、模型、渲染、交互、持久化（14 文件 / 8,883 行）
+js/features/          第 2 层：页面级功能（导出、面板、规则、插件…，16 文件 / 9,256 行）
 js/core/app.js        第 3 层：入口装配（最后加载）
-scripts/              开发期工具与门禁（20 个顶层 .mjs + 4 个 lib + 3 个数据文件，零运行时依赖）
-tests/e2e/            Playwright 功能用例（53 spec / 222 用例，devDependency）
-tests/perf/           Playwright 真实浏览器性能采集（8 文件）
+scripts/              开发期工具与门禁（20 个顶层 .mjs + 5 个 lib + 4 个数据文件，零运行时依赖）
+tests/e2e/            Playwright 功能用例（54 spec / 225 用例，devDependency）
+tests/perf/           Playwright 真实浏览器性能采集（9 文件）
 tests/golden/         逐字节 golden 基线（11 个文件）
 contracts/            机器可读契约（adapters / conventions / coupling / plugin-api，共 218 行）
 ngm.local/            3 个本地包（core-lease / core-svg-sanitize / format-pdf-vector，726 行 .js）
 ```
 
-加载链：10 个 vendor + 3 个本地包 + 38 个项目脚本 = **51** 个 classic script，`js/core/app.js` 最后。
+加载链：10 个 vendor + 3 个本地包 + 39 个项目脚本 = **52** 个 classic script，`js/core/app.js` 最后。
 
 分层判据（`scripts/check.mjs` 第 9 步）：
 
@@ -43,7 +43,7 @@ PDF 出图两条路径：默认 `pdf` 是整页位图（JPEG）+ 清单页；显
 | 形态 | 入口 | 说明 |
 |---|---|---|
 | 源码直开 | `index.html` | 双击即可用；脚本逐文件加载，便于调试 |
-| 单文件发行包 | `dist/plotpin-standalone.html` | `node scripts/build.mjs` 生成：内联全部 CSS/JS，51 段脚本合并为 1 段、CSP 只签 1 条 sha256，可离线分发 |
+| 单文件发行包 | `dist/plotpin-standalone.html` | `node scripts/build.mjs` 生成：内联全部 CSS/JS，52 段脚本合并为 1 段、CSP 只签 1 条 sha256，可离线分发 |
 
 ### 2.2 内联与压缩的四道工序
 
@@ -86,12 +86,12 @@ PDF 出图两条路径：默认 `pdf` 是整页位图（JPEG）+ 清单页；显
 
 | 指标 | 值（2026-11-30 实测，来源 `scripts/dist-manifest.json` + `scripts/lib/budget.mjs`） |
 |---|---|
-| 源码重建 raw | 871,861 B（851.4 KB） |
-| 源码重建 gzip | 283,871 B（276.2 KB） |
-| raw 硬上限 | **901,120 B（880 KiB）**，余量 **29,259 B** |
-| gzip 硬上限 / 预警 | **307,200 B（300 KiB）** / 290,816 B（284 KiB），余量 **23,329 B** |
+| 源码重建 raw | 882,345 B（861.7 KB） |
+| 源码重建 gzip | 287,290 B（280.6 KB） |
+| raw 硬上限 | **901,120 B（880 KiB）**，余量 **18,775 B** |
+| gzip 硬上限 / 预警 | **307,200 B（300 KiB）** / 290,816 B（284 KiB），余量 **19,910 B** |
 | 分级预警（不阻断） | raw 余量 <8,000 B 警告、<6,000 B 强警告；gzip >284 KiB 预警、>300 KiB 判红 |
-| `dist/` 实际文件 | 871,861 B，sha256 `d41d76cc…`，与源码重建一致（`dist/` 未被 git 跟踪） |
+| `dist/` 实际文件 | 882,345 B，sha256 `85a10b71…`，与源码重建一致（`dist/` 未被 git 跟踪） |
 
 - 改造期红线（逐任务执行，任一触发即停并上报）：单任务 raw ≤3,000 B、单阶段 ≤5,000 B、单任务 gzip ≤1,200 B；余量 <8,000 B 时不得开新功能，必须先用实测（raw 与 gzip 各自降幅）证明有可兑现的回收来源，或先砍口径。
 - 阈值常量只在 `scripts/lib/budget.mjs` 维护，`build.mjs --check` 会交叉校验 manifest 与常量一致（避免「报告一套、门禁另一套」）。
@@ -100,14 +100,14 @@ PDF 出图两条路径：默认 `pdf` 是整页位图（JPEG）+ 清单页；显
 
 ### 2.5 单文件发行版与 Service Worker
 
-- 源码多文件入口（`index.html`，经 http(s) 打开）：根目录 `sw.js` 负责 PWA 预缓存与版本升级，预缓存输入 **56** 个；`file://` 下不注册。
+- 源码多文件入口（`index.html`，经 http(s) 打开）：根目录 `sw.js` 负责 PWA 预缓存与版本升级，预缓存输入 **57** 个；`file://` 下不注册。
 - 单文件发行版：**不含 Service Worker**，也不含 `js/`、`css/`、`sw.js`；CSS/JS/图标全部内联，离线由文件自身保证。PWA 安装、预缓存与版本升级只对源码多文件入口成立。
 - `file://` 历史实测（Chromium，2026-11-14 记录）：IndexedDB 读写、`localStorage`、Blob 下载、CSP 内联哈希正常；导入图片/PDF 底图、比例预设、点位与区域、PDF/CSV 导出通过；唯一差异是 SW/PWA（按协议置 `sw=false`，不注册、不报错）。
 
 **SW 版本规则（`check.mjs` 第 12 步 + `scripts/check-sw.mjs`）**：
 
-1. 预缓存输入的内容指纹必须与提交入库的 `scripts/sw-inputs.sha256` 一致（当前 `version=350` + 56 条哈希）；
-2. 清单里的 `version` 必须等于 `sw.js` 的 `VERSION`（工作树为 `350`，上一轮基线为 `339`；56 个预缓存输入未变）；
+1. 预缓存输入的内容指纹必须与提交入库的 `scripts/sw-inputs.sha256` 一致（当前 `version=374` + 57 条哈希）；
+2. 清单里的 `version` 必须等于 `sw.js` 的 `VERSION`（工作树为 `374`，57 个预缓存输入一致）；
 3. **改了任何预缓存输入（`js/**`、`css/**`、`index.html`、`manifest.webmanifest`、图标等）必须先 bump `VERSION`，再运行 `node scripts/check-sw.mjs --update`**；未 bump 时 `--update` 会**拒绝写入**；
 4. `VERSION` 不允许回退（`check-gates` 场景 9 会构造回退让它变红）。
 
@@ -127,7 +127,7 @@ npm run ci = node scripts/check.mjs --selftest            # 13 步总闸（含 s
           && node scripts/check-deletions.mjs              # docs/deletions.md 六字段 + 假删除
           && node scripts/bench.mjs                        # Node 桩 14 条性能阈值
           && node scripts/build.mjs --check                # 单文件产物重建与登记比对
-          && node scripts/check-gates.mjs                  # 正面基线 10 条 + 25 种人为破坏
+          && node scripts/check-gates.mjs                  # 正面基线 10 条 + 28 种人为破坏
 
 npm run ci:full = npm run ci && npm run test:e2e           # 追加源码入口 e2e
 ```
@@ -152,17 +152,17 @@ npm run ci:full = npm run ci && npm run test:e2e           # 追加源码入口 
 | 2 | 入口资源存在 | 总是 | `index.html` 引用的本地脚本/样式/manifest 必须存在 |
 | 3 | 入口引用完整 | 总是 | `js/**` 每个脚本都必须被 `index.html` 引用；本地 ngm 包的 `browser`/`adapter`/`test` 由 `check-ngm` 核对 |
 | 4 | 离线承诺 | 总是 | 入口、CSS、JS 与本地 ngm 包不得出现远程脚本/样式/资源（白名单集中在 `scripts/lib/offline-scan.mjs`） |
-| 5 | 断言数一致 | 总是 | `scripts/badge.mjs --check`：README 三处锚点存在且等于 selftest 实际断言数（4,665），并校验 facts/testing/engineering/modules 计数 |
+| 5 | 断言数一致 | 总是 | `scripts/badge.mjs --check`：README 三处锚点存在且等于 selftest 实际断言数（4,730），并校验 facts/testing/engineering/modules 计数 |
 | 6 | 契约 | 总是 | `check-contracts.mjs` 先做结构校验（规则被删空即红），再真实核对四类约定；当前 **11 项核对 / 0 违约** |
 | 7 | 插件 API 面 | 总是 | `check-plugin-api.mjs`：`PlotPin` 顶层键 ↔ 契约双向一致；当前 **31 键 / 清单 31 条 / 0 泄漏 / 0 落空 / 0 运行时改写**，API 1.1.0 / 8 项能力 |
 | 8 | 删除账本 | 总是 | `check-deletions.mjs`：`docs/deletions.md` 六字段齐全、日期合法、路径不在 `git ls-files`（抓假删除）；当前 1 条记录 / 269 个受跟踪文件 / 0 违约 |
 | 9.1 | 状态写入口 | 总是 | `state = …` 只允许出现在 `model.js` 的 `let state` 声明与 `persistence.js` 的 `replaceState()` 内；`scripts/**` 仅放行显式夹具 |
 | 9.2 | 跨层耦合计数 | 总是 | `contracts/coupling.json` 按「文件+符号+次数」**严格相等**；`core → features` 21 条 / 91 次、`common → core` 3 条 / 3 次，只减不增 |
-| 9.3 | 钩子配对 | 总是 | `callHook ↔ registerHook` 一一配对；8 个 `REQUIRED_HOOKS` 必须同时有提供方与调用点。当前 **13 个提供方 / 13 个被调钩子 / 44 处调用 / 8 个必需** |
+| 9.3 | 钩子配对 | 总是 | `callHook ↔ registerHook` 一一配对；8 个 `REQUIRED_HOOKS` 必须同时有提供方与调用点。当前 **14 个提供方 / 14 个被调钩子 / 46 处调用 / 8 个必需** |
 | 9.4 | 软调用登记 | 总是 | `typeof X==='function'` 形式必须按 `required / host / optional / param` 分类登记；当前 13 条（5/2/5/1），次数严格相等、只减不增 |
-| 10 | 逻辑层自测 | 仅 `--selftest` | 执行 `scripts/selftest.mjs`，退出码纳入门禁；当前 179 个分区 / 4,665 条断言 / 加载 52 个脚本 |
-| 11 | i18n | 仅 `--selftest` | 覆盖率 ≥40%（当前 **55.01%**，按出现次数逐次判定）、缺口 ≤10（当前 **0**）、UI 硬编码 ≤20（当前 **17**）、已字典待接入 ≤150（当前 **150**）、模板内 UI 文案 =0 |
-| 12 | SW 缓存版本 | 总是 | 预缓存输入指纹必须与 `scripts/sw-inputs.sha256` 一致，清单 `version` 等于 `sw.js` 的 `VERSION`（工作树 350；`VERSION` 339→350 已随 P0/T-08/T-09/T-10 逐次 bump，56 个预缓存输入不变） |
+| 10 | 逻辑层自测 | 仅 `--selftest` | 执行 `scripts/selftest.mjs`，退出码纳入门禁；当前 179 个分区 / 4,730 条断言 / 加载 52 个脚本 |
+| 11 | i18n | 仅 `--selftest` | 覆盖率 ≥40%（当前 **62.61%**，按出现次数逐次判定）、缺口 ≤10（当前 **0**）、UI 硬编码 ≤20（当前 **0**）、已字典待接入 ≤150（当前 **8**）、模板内 UI 文案 =0 |
+| 12 | SW 缓存版本 | 总是 | 预缓存输入指纹必须与 `scripts/sw-inputs.sha256` 一致，清单 `version` 等于 `sw.js` 的 `VERSION`（工作树 374，57 个预缓存输入一致） |
 | 13 | CSS 结构 | 总是 | 去注释/字符串后花括号必须配平（未闭合的 `@media` 会静默吞掉其后所有规则） |
 
 注意：第 5 步 `badge.mjs --check` 内部会先跑一次 selftest，第 10 步再跑一次；`--selftest` 下 selftest 实际执行两次。这是刻意保留的「README 断言数必须与真实断言数同源」判据。
@@ -185,7 +185,7 @@ npm run ci:full = npm run ci && npm run test:e2e           # 追加源码入口 
 | `@local/core-lease` | 23 |
 | `@local/core-svg-sanitize` | 20 |
 | `@local/format-pdf-vector` | 11 |
-| 合计 | **54**（不计入 selftest 的 4,665） |
+| 合计 | **54**（不计入 selftest 的 4,730） |
 
 `check-ngm` 在 vendor 之外还核对 `ngm.local`：manifest 合法、`browser` 入口被 `index.html` 加载且排在自包 adapter 之前、`contracts/adapters.json` 的 `localAdapters` 已登记并保留承诺名。已知强度差：`ngm.local` **没有**逐文件 sha256 / 聚合 digest / CRLF 校验（vendor 有 `scripts/ngm-vendor-digest.json`），`test` 入口只查存在，实际执行靠 `test-local.mjs`。
 
@@ -228,7 +228,7 @@ npm run ci:full = npm run ci && npm run test:e2e           # 追加源码入口 
 
 ### 4.3 当前门禁状态
 
-> **状态基准：2026-11-30 工作树，未提交；本轮已实跑 `npm run ci`（exit 0）与受影响域 e2e（8 例）；e2e 全量与 perf-browser 未跑。**
+> **本节是 2026-11-30 工作树的历史快照（该批修复已提交，提交号见 CHANGELOG）。** 当前读数以 [facts.md](facts.md) 为准；下表只用于对照「基线 → 工作树」的差值，不得当作现行状态引用。
 
 「上一轮」= 基线 `dcdf8a3` 的实测；「工作树」= 带本轮 P0/P1 修复、尚未提交但已重跑门禁的状态。两者不可混用。
 

@@ -34,20 +34,20 @@ node scripts/check-discipline.mjs --strict
 | 问题 | 命令 | 数字/结论的出处 | 判读要点 |
 |---|---|---|---|
 | 工作区是否干净 | `git status -sb` | Git 索引与工作树本身 | 除首行分支信息外应为空；`??` 未跟踪、` M` 已改未暂存。“已提交”不是证据，输出才是 |
-| 当前基线 | `git rev-parse --short HEAD`；`git log --oneline -5` | 提交历史 | 本轮文档基线是 `dcdf8a3`；对不上就别按本文数字理解现状 |
+| 当前基线 | `git rev-parse --short HEAD`；`git log --oneline -5` | 提交历史 | 本文取数基线是 `c16742c`（a11y 片提交后）；对不上就别按本文数字理解现状 |
 | 离线总闸绿不绿 | `npm run ci` | 12 条命令的退出码与逐段读数 | 必须 exit 0，且每段读数形状正确（见 §1.3） |
-| 门禁步数与分区 | `node scripts/badge.mjs --check` | 内含 selftest 实跑 | 本轮取数：断言 4,665 / 分区 178 / 加载脚本 51 / e2e spec 53 / 门禁 **13 步** |
+| 门禁步数与分区 | `node scripts/badge.mjs --check` | 内含 selftest 实跑 | 本轮取数：断言 4,730 / 分区 179 / 加载脚本 52 / e2e spec 54 / 门禁 **13 步** |
 | 断言数与失败数 | `node scripts/check.mjs --selftest` | `scripts/selftest.mjs` 实际结果 | 断言数不得减少；失败数必须为 0 |
-| 分层与耦合基线 | `node scripts/check.mjs`（第 9 步 9.1～9.4） | `contracts/coupling.json` + `config.js` 的 `REQUIRED_HOOKS` | 计数必须**严格相等**：`core→features` 21 条 / 91 次、`common→core` 3 条、软调用 13 条、必需钩子 8 个 / 13 提供方 / 13 被调 / 44 调用点 |
+| 分层与耦合基线 | `node scripts/check.mjs`（第 9 步 9.1～9.4） | `contracts/coupling.json` + `config.js` 的 `REQUIRED_HOOKS` | 计数必须**严格相等**：`core→features` 21 条 / 91 次、`common→core` 3 条、软调用 13 条、必需钩子 8 个 / 14 提供方 / 14 被调 / 46 调用点 |
 | 契约违约数 | `node scripts/check-contracts.mjs` | `contracts/conventions.json` | 本轮取数：**契约 4 份、11 项核对、0 违约**。N 不能是 0（空跑曾是假绿） |
 | 插件 API 面 | `node scripts/check-plugin-api.mjs` | `contracts/plugin-api.json` ↔ `PlotPin` 顶层键 | 本轮取数：API 1.1.0、**31 键**、8 项能力，泄漏 0 / 落空 0 / 运行时改写 0 |
 | 第三方依赖锁 | `node scripts/check-ngm.mjs` | `ngm.vendor/**` 实际字节 + `ngm.lock` | 改过 vendor 或重新 lock 后必跑 |
 | 本地包测试 | `npm run test:local` | 3 个本地包的实际用例 | 本轮取数：rent 23 + svg-sanitize 20 + pdf-vector 11 = **54 项** |
-| i18n 覆盖率 | `node scripts/i18n-scan.mjs --check` | 扫描器阈值 | 本轮取数：55.01% / 缺口 7 / UI 硬编码 20 / 已字典待接入 150；阈值 ≥40%、缺口 ≤10、UI ≤20、待接入 ≤150 |
+| i18n 覆盖率 | `node scripts/i18n-scan.mjs --check` | 扫描器阈值 | 本轮取数：62.61% / 缺口 0 / UI 硬编码 0 / 已字典待接入 8；阈值 ≥40%、缺口 ≤10、UI ≤20、待接入 ≤150 |
 | 文档纪律档位 | `node scripts/check-discipline.mjs --strict` | 13 问逐条读数 | 本轮取数：13/13 → L4；低于 L3 退 1。看的是缺口编号，不是档位字母 |
 | 删除账本 | `node scripts/check-deletions.mjs` | `docs/deletions.md` 六字段 | 本轮取数：1 条记录 / 269 个受跟踪文件 / 0 违约 |
-| Service Worker 版本 | `node scripts/check-sw.mjs` | `sw.js` 的 `VERSION` + `scripts/sw-inputs.sha256` | 本轮取数：`VERSION=359`、56 个预缓存输入。预缓存输入变了而版本没升，此命令必红 |
-| 产物字节 / gzip / 余量 | `node scripts/build.mjs --check` | 从源码内存重建 + `scripts/dist-manifest.json` | **当前绿**（871,861 / 283,871，余量 29,259 / 23,329），读法见 §1.4。余量 = 上限 − 当前字节，三者可互相验算 |
+| Service Worker 版本 | `node scripts/check-sw.mjs` | `sw.js` 的 `VERSION` + `scripts/sw-inputs.sha256` | 本轮取数：`VERSION=374`、57 个预缓存输入。预缓存输入变了而版本没升，此命令必红 |
+| 产物字节 / gzip / 余量 | `node scripts/build.mjs --check` | 从源码内存重建 + `scripts/dist-manifest.json` | **当前绿**（882,345 / 287,290，余量 18,775 / 19,910），读法见 §1.4。余量 = 上限 − 当前字节，三者可互相验算 |
 | 体积上限与预警线 | `Select-String -Path scripts/lib/budget.mjs -Pattern 'MAX_BYTES\|GZIP_\|MARGIN_'` | `scripts/lib/budget.mjs` 常量 | **唯一来源**；`dist-manifest.json` 的 `maxBytes` 必须与它一致（`build.mjs --check` 守这条） |
 | 测试规模 | `Get-ChildItem tests -Recurse -File` | `tests/**` 实际文件 | 本轮取数：**77 个文件**（10,954 行），其中 `tests/e2e/*.spec.mjs` **53 个**、`tests/perf/*.mjs` 8 个 |
 | 浏览器 e2e | `npm run test:e2e` | Playwright 的 passed/failed/skipped | 缺依赖时脚本**退 2**（不是 0）：那是“没跑”，不是“通过”。**本轮实跑源码入口全量：221 通过 + 1 跳过**（跳过为 `collab.spec` 的 5 分钟浸泡，`COLLAB_SOAK` 门控）；dist 入口未跑 |
@@ -142,15 +142,15 @@ Remove-Item Env:E2E_ENTRY; Remove-Item Env:E2E_PORT
 
 这是本轮审计（2026-11-30）最重要的结论之一：`check.mjs` 13 步绿、`badge` 绿、`discipline` L4，同时代码里仍存在 P1 级数据缺陷。原因不是“门禁写错了”，而是三类结构性缺口：
 
-1. **门禁假绿（判据可被一行构造绕过）**：审计在基线 `dcdf8a3` 上确认 5 处。工作树已对其中 4 处落地代码改动（未提交，且都**没有配负例**），剩 1 处未修：
-   - 已实现：`check-deletions.mjs` 增加「`###` 块里出现受跟踪路径即判红」，堵住结构性删除被写成功能级标题的漏检（原 `G-XX`/X-12）。
-   - 已实现：`scripts/lib/offline-scan.mjs` 把协议相对 URL（`//host/x`）与 `http(s)://` 同等待遇（G-01）。
-   - 已实现：`check.mjs` 的 `REQUIRED_HOOKS` 改为锚定声明行，并加去重与条数下限 8（G-03）。
-   - 已实现：`bench.mjs` 去掉「`--brute` 时静默移除 `heapUsed` 门禁」的过滤器（G-04）。
-   - **未修**：`i18n-scan.mjs` 三条绕过通道——模板属性只匹配双引号、含 `<`/`>` 的字面量、`\uXXXX` 中文不进判定（G-02）。
-   - **另需注意**：`scripts/check-gates.mjs` 的 25 种破坏场景已覆盖上述 4 处改动（场景 21–24），新判据有负例证明会红（§3.2、§3.3）。
-2. **恒真断言（测试通过不代表被测行为正确）**：`selftest.mjs` 存在用不存在 id 使断言恒真的用例、与自身比较的签名用例、`try{…}catch{ ok=true }` 吞异常判通过、`Date.now()>=0` 恒真（T-01～T-04）。这类断言让“4,665 项通过”这一读数的信息量下降。
-3. **关键路径本轮没跑**：e2e、bench、perf-browser 与完整 `npm run ci` **本轮（2026-11-30 只读文档任务）未执行**。最近一次 e2e 全量实跑是 2026-11-28（源码 219 通过 + 3 跳过；dist 216 + 6 跳过），**不得当作 2026-11-30 的结果**。此外只读边界、多标签租约、快照回滚墓碑等场景在 e2e 层覆盖本就薄弱；本轮新增的 11 条 selftest 断言同样**未在 e2e/真实双端下验证**。
+1. **门禁假绿（判据可被一行构造绕过）**：审计在基线 `dcdf8a3` 上确认 5 处，**2026-12-01 复核时 5 处全部已修并各配负例**：
+   - 已修：`check-deletions.mjs` 增加「`###` 块里出现受跟踪路径即判红」，堵住结构性删除被写成功能级标题的漏检（X-12，场景 21）。
+   - 已修：`scripts/lib/offline-scan.mjs` 把协议相对 URL（`//host/x`）与 `http(s)://` 同等待遇（G-01，场景 22）。
+   - 已修：`check.mjs` 的 `REQUIRED_HOOKS` 改为锚定声明行，并加去重与条数下限 8（G-03，场景 23）。
+   - 已修：`bench.mjs` 去掉「`--brute` 时静默移除 `heapUsed` 门禁」的过滤器（G-04，场景 24）。
+   - 已修：`i18n-scan.mjs` 的三条绕过通道——单引号属性已认、含 `<`/`>` 的字面量按文本节点与可读属性取值、`\uXXXX` 先还原再判 HAN（G-02）。
+   - **另需注意**：`scripts/check-gates.mjs` 现有 **28** 种破坏场景（场景 21–28 覆盖上述改动与三条文档锚点），新判据有负例证明会红（§3.2、§3.3）。
+2. **恒真断言（测试通过不代表被测行为正确）**：`selftest.mjs` 原有的 4 条恒真断言（`'X1'` 空选中、`sceneStaticKey` 自比较、`try{…}catch` 吞异常、`Date.now()>=0`）已在 T-11 改写为真实判据，断言总数仍为 4,730。
+3. **关键路径的跑法**：`npm run ci` 与源码入口全量 e2e 已在 2026-12-01 实跑（ci exit 0；e2e 224 通过 + 1 跳过，dist 入口 218 通过 + 7 跳过，均为 2026-11-30 读数）。e2e / perf-browser 仍不在 `npm run ci` 内；只读边界、多标签租约、快照回滚墓碑等场景在 e2e 层覆盖本就薄弱，新增的 selftest 断言**不构成双端验证**。
 
 结论：**门禁绿只证明“已登记的判据没被触发”**，不证明正确性。要提升对代码的信心，只能补判据（并配负例）、补断言（去掉恒真）、跑真跑（e2e/双端）。
 

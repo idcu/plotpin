@@ -20,7 +20,7 @@ PlotPin 在浏览器里把图纸变成可核对、可导出、可留档的设备
 - **数据留在本机**：工程写入 IndexedDB（不可用时降级 localStorage），底图与照片按内容哈希存入资产库。默认不上传任何数据；实时协作只在手动建连时通过浏览器通道传输工程快照。
 - **运行时零外部依赖**：不引用 npm、CDN 或后端。第三方能力以 `@idcu/*` 源码放在 `ngm.vendor/`，版本由 `ngm.lock` 与 `.ngm-version` 锁定（工具链钉住 ngm 正式版 `0.103.0`，启用 `supplyChain.trustPolicy: no-downgrade`）；门禁会校验入口没有远程资源。`npm run ngm:explain` 可在不执行脚本的前提下预览 `test` 的 pre/main/post 计划（需 PATH 上有 ngm）。
 
-`index.html` 是唯一入口：38 个项目脚本（`js/common` → `js/core` → `js/features`）加 10 个 vendor 脚本与 3 个本地 ngm 模块，共 51 个 classic `<script>`，按顺序加载并共享全局作用域，不使用 ES Module；`js/core/app.js` 最后加载并完成启动。
+`index.html` 是唯一入口：39 个项目脚本（`js/common` → `js/core` → `js/features`）加 10 个 vendor 脚本与 3 个本地 ngm 模块，共 52 个 classic `<script>`，按顺序加载并共享全局作用域，不使用 ES Module；`js/core/app.js` 最后加载并完成启动。
 
 ## 快速开始
 
@@ -68,7 +68,7 @@ node scripts/serve.mjs
 | 项 | 读数 | 说明 |
 |---|---|---|
 | 门禁 | `check.mjs` 13 步绿；`badge` / `i18n` / `discipline` / `deletions` 绿 | 见 [facts](docs/facts.md) |
-| 自测 | 4,665 断言 / 178 分区；SW `VERSION=350` | 修复前为 4,613 / 339 |
+| 自测 | 4,730 断言 / 179 分区；SW `VERSION=374` | 修复前为 4,613 / 339 |
 | 产物 | 源码重建 867,770 B / gzip 282,807 B；余量 33,350 / 24,393 | 上限 901,120 / 307,200 |
 | **发布物一致性** | **`build.mjs --check` 绿** | 已重建：`dist/` 867,770 B / gzip 282,807 B，两次构建同哈希；`dist-manifest.json` 同步 |
 | P0/P1 修复 | 提交顺序、隐藏/卸载保存、只读边界、协作入站、尺寸归零、快照墓碑、导出/打印口径、镜像仿射、面板刷新与帧内索引已在工作树实现 | 逐条状态见 [known-issues](docs/known-issues.md)；`measureText` 缓存两次实测为负收益，未采纳 |
@@ -104,19 +104,19 @@ npm run discipline    # 方法论自检看板
 ## 目录结构
 
 ```text
-index.html                 唯一入口（页面 + 51 个脚本加载顺序）
+index.html                 唯一入口（页面 + 52 个脚本加载顺序）
 sw.js                      离线缓存（仅 http/https 注册；file:// 不注册）
 manifest.webmanifest       PWA 清单
 icon.svg                   应用图标
 js/common/                 公共层：零 DOM 的纯逻辑与 vendor 适配器（9 个 / 3,180 行）
-js/core/                   核心层：状态、几何、渲染、交互、持久化、启动（14 个 / 8,700 行）
-js/features/               特性层：UI、导入导出、规则、协作、插件等（15 个 / 8,985 行）
+js/core/                   核心层：状态、几何、渲染、交互、持久化、启动（14 个 / 8,883 行）
+js/features/               特性层：UI、导入导出、规则、协作、插件等（16 个 / 9,256 行）
 ngm.vendor/                @idcu/* 源码形式的第三方能力（10 个直接加载，另有 1 个间接依赖）
 ngm.local/                 本地 ngm 包（3 个：lease / svg-sanitize / pdf-vector）
 ngm.json / ngm.lock / .ngm-version
                            第三方依赖声明、字节锁与工具链版本
 scripts/                   零依赖工程脚本（20 个 .mjs + lib/ 4 个 + 3 个数据文件）
-tests/                     e2e / fixtures / golden / perf（77 个文件，其中 53 个 spec）
+tests/                     e2e / fixtures / golden / perf（79 个文件，其中 54 个 spec）
 contracts/                 可机器校验的约定（插件 API、适配器、耦合、工程约定）
 docs/                      架构、数据模型、模块、特性、用户、工程、测试、性能、问题、验收、运维与计划（18 篇）
 CHANGELOG.internal.md      内部追溯：提交、改动点、实测数据、遗留风险

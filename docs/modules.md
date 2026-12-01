@@ -111,10 +111,10 @@
 | 文件 | 作用 | 输入/输出 | 调用位置 |
 |---|---|---|---|
 | `check.mjs` | 零依赖工程质量门禁（13 步）：状态直赋值、耦合计数、钩子配对、软调用登记、契约/插件 API/SW/删除账本等 | 读仓库 → 退出码；`--selftest` 追加逻辑自测 | `npm run lint`、`npm run ci` |
-| `selftest.mjs` | 逻辑层自测：179 分区 / 4,665 断言（取数基线，实测值以 `node scripts/selftest.mjs` 输出为准；见 [facts](facts.md)）；支持 `--filter`、`--selftest` | 读源码/构造状态 → PASS/FAIL | `check --selftest`、`npm test` |
+| `selftest.mjs` | 逻辑层自测：179 分区 / 4,730 断言（取数基线，实测值以 `node scripts/selftest.mjs` 输出为准；见 [facts](facts.md)）；支持 `--filter`、`--selftest` | 读源码/构造状态 → PASS/FAIL | `check --selftest`、`npm test` |
 | `bench.mjs` | 渲染与优化性能基准（Node 桩 + P95/heapUsed/静态重建阈值） | 2000 对象场景 → 指标与门禁 | `npm run bench`、`npm run ci` |
 | `build.mjs` | 单文件 HTML 打包、体积上限、`--check` 字节比对、SHA256、写 `dist-manifest.json` | `index.html` → `plotpin-standalone.html` + manifest | `npm run build`、`npm run ci` |
-| `check-gates.mjs` | 门禁的牙齿：先跑正面基线，再构造 25 种人为破坏并断言对应门禁变红；`--only` 分批 | 仓库副本 → 通过/失败 | `npm run gates`、`npm run ci` |
+| `check-gates.mjs` | 门禁的牙齿：先跑正面基线，再构造 28 种人为破坏并断言对应门禁变红；`--only` 分批 | 仓库副本 → 通过/失败 | `npm run gates`、`npm run ci` |
 | `check-ngm.mjs` | vendor 接线自检：清单/锁/版本文件/模块存在性、消费方导出、vendor 字节 ↔ `ngm-vendor-digest.json`；同时核对 `ngm.local` manifest/入口/adapter；`--update-vendor-digest` 重写清单 | `ngm.json / ngm.lock / .ngm-version / ngm.vendor / ngm.local` → 报告 | `npm test`、`npm run ci` |
 | `test-local.mjs` | 发现并运行 `ngm.local/**/test/*.test.mjs`（3 包 54 项） | `ngm.local/` → PASS/FAIL | `npm run test:local`、`npm run ci` |
 | `check-contracts.mjs` | 契约判据：版本源、i18n 键、文件头、枚举与 `contracts/conventions.json` 一致；耦合计数基线 | 仓库 → 报告 | `npm run contracts`、`check.mjs` |
@@ -136,7 +136,7 @@
 | `lib/offline-scan.mjs` | 离线自检扫描器（供 `check.mjs` 与 `pack-core.mjs` 复用）；三套正则**只匹配字面 `https?://`**，漏 `//cdn/…` | 文本 → 命中的远程引用列表 | `check.mjs`、`pack-core.mjs` |
 | `dist-manifest.json` | 构建产物清单：入口、字节、gzip、sha256、上限（当前记源码重建值 871,861 / gzip 283,871） | `build.mjs` 写入 | README 体积口径、CI 比对 |
 | `ngm-vendor-digest.json` | vendor 逐文件 sha256 清单 | `check-ngm.mjs` 读写 | `npm run check:ngm` |
-| `sw-inputs.sha256` | SW 预缓存输入的指纹与 `version=340` | `check-sw.mjs --update` 写入 | `check-sw.mjs` |
+| `sw-inputs.sha256` | SW 预缓存输入的指纹与 `version=374` | `check-sw.mjs --update` 写入 | `check-sw.mjs` |
 
 ## tests（79 个）
 

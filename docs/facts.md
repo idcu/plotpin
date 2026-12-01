@@ -29,9 +29,9 @@
 | 插件 API 面 | 31 键 / 31 条清单 / 0 泄漏 / 0 落空 / 0 运行时改写 | `node scripts/check-plugin-api.mjs` | API 1.1.0 / 8 项能力；契约描述漂移 0 处 |
 | 耦合基线 | `coreToFeatures` 21 条（91 次）/ `commonToCore` 3 条（3 次）/ 软调用 13 条 | `node scripts/check.mjs`（9.2、9.4） | 按文件+符号+次数严格相等，只减不增 |
 | 必需钩子 | 14 个提供方 / 14 个被调钩子 / 46 处调用 / 8 个必需 | `node scripts/check.mjs`（9.3） | 缺注册时 `assertHooksReady()` 启动即抛错 |
-| 门禁牙齿 | 正面基线 10/10 + 人为破坏 25/25 | `node scripts/check-gates.mjs` | 只断言非 0 且命中目标关键字；i18n 探针数按当前覆盖率动态计算 |
-| 方法论纪律 | 13/13（L4） | `node scripts/check-discipline.mjs --strict` | 102 条文档命令可解析；最大文档 `docs/features.md` 49.1 KB / 237 行 |
-| 删除账本 | 1 条记录 / 269 个受跟踪文件 / 0 违约 | `node scripts/check-deletions.mjs` | 结构性删除用 `##` 记录，功能级说明用 `###` |
+| 门禁牙齿 | 正面基线 10/10 + 人为破坏 28/28 | `node scripts/check-gates.mjs` | 只断言非 0 且命中目标关键字；i18n 探针数按当前覆盖率动态计算；场景 21～24 覆盖删除账本/协议相对 URL/REQUIRED_HOOKS/heapUsed |
+| 方法论纪律 | 13/13（L4） | `node scripts/check-discipline.mjs --strict` | 124 条文档命令可解析；最大文档 `docs/modules.md` 52.9 KB / 224 行 |
+| 删除账本 | 1 条记录 / 276 个受跟踪文件 / 0 违约 | `node scripts/check-deletions.mjs` | 结构性删除用 `##` 记录，功能级说明用 `###` |
 | i18n 扫描 | 覆盖率 62.61% = 2,442 次出现 / 1,722 去重值（38 个文件）；缺口 0 / UI 硬编码 0 / 已字典待接入 8 / 模板内 0 | `node scripts/i18n-scan.mjs --check` 或 `--json` | 剩余 8 条为数据默认值与引导比较字面量（`catalog.js` 其他/台/产品目录文件名、`props.js` 场地默认名、`interaction.js` 内置文字类型名、`ui-shell.js` 语言前缀比较），不属 UI 文案；阈值 ≥40%、缺口 ≤10、UI ≤20、待接入 ≤150、模板内 =0；字典 PHRASES 1217 / TEMPLATES 146 / DICT.zh 256 键 |
 | Node bench（桩） | 未运行 | `node scripts/bench.mjs` | Node 桩数据，不能替代浏览器性能结论 |
 | 浏览器 perf 基线 | 未运行 | `node scripts/perf-browser.mjs` | 只有 Chromium 自动化证据；Firefox/WebKit 不算支持承诺 |
@@ -40,17 +40,17 @@
 
 | 指标 | 2026-11-30 快照 | 取数命令 | 说明 |
 |---|---|---|---|
-| `js/common` | 9 文件 / 3,180 行 | `Get-ChildItem js/common -Recurse -Filter *.js` | 零 DOM 算法、协议、适配器 |
-| `js/core` | 14 文件 / 8,700 行 | 同上（`js/core`） | 状态、几何、渲染、交互、持久化、启动 |
-| `js/features` | 15 文件 / 8,985 行 | 同上（`js/features`） | UI、导入导出、规则、协作、插件 |
-| `js/**` 合计 | 38 文件 / 20,865 行 | 同上 | 不含 vendor 与本地包 |
-| `scripts/` | 20 个 `.mjs` + `lib/` 4 个 + 3 个数据文件（共 27 项） | `Get-ChildItem scripts -Name` | `selftest.mjs` 单文件 11,665 行 |
-| `tests/` | 77 个文件（其中 64 个 `.mjs`、53 个 spec、8 个 perf） | `Get-ChildItem tests -Recurse -File` | 含 fixtures 与 golden |
+| `js/common` | 9 文件 / 3,209 行 | `Get-ChildItem js/common -Recurse -Filter *.js` | 零 DOM 算法、协议、适配器 |
+| `js/core` | 14 文件 / 8,883 行 | 同上（`js/core`） | 状态、几何、渲染、交互、持久化、启动 |
+| `js/features` | 16 文件 / 9,256 行 | 同上（`js/features`） | UI、导入导出、规则、协作、插件 |
+| `js/**` 合计 | 39 文件 / 21,348 行 | 同上 | 不含 vendor 与本地包 |
+| `scripts/` | 20 个 `.mjs` + `lib/` 5 个 + 4 个数据文件（共 29 项） | `Get-ChildItem scripts -Name` | `selftest.mjs` 单文件 11,985 行 |
+| `tests/` | 79 个文件（其中 66 个 `.mjs`、54 个 spec、9 个 perf） | `Get-ChildItem tests -Recurse -File` | 含 fixtures 与 golden |
 | `contracts/` | 4 份 / 218 行 | `Get-ChildItem contracts` | adapters / conventions / coupling / plugin-api |
 | `ngm.local/` | 3 个包 / 726 行 | `Get-ChildItem ngm.local -Recurse -Filter *.js` | lease / svg-sanitize / pdf-vector |
-| `index.html` | 379 行 / 51 个同步 `<script src>` / 0 内联脚本 | `node scripts/check.mjs` | `app.js` 最后加载 |
+| `index.html` | 380 行 / 52 个同步 `<script src>` / 0 内联脚本 | `node scripts/check.mjs` | `app.js` 最后加载 |
 | `docs/` 根目录 Markdown | 16 篇 | `Get-ChildItem docs -Filter *.md` | 含本文件与 `assessment-2026-11-28-full-audit.md` 历史快照 |
-| 递归 Markdown | 18 篇 | `Get-ChildItem docs -Recurse -Filter *.md` | 含 `docs/plans/` 2 篇 |
+| 递归 Markdown | 20 篇 | `Get-ChildItem docs -Recurse -Filter *.md` | 含 `docs/plans/` 4 篇 |
 | 内置符号 | 37 个 / 6 分类 | `js/common/symbols.js` 头部注释与 `SYMBOL_CATEGORIES` | 视频监控 / 门禁 / 消防 / 网络 / 停车 / 其他 |
 | 导出下拉项 | 17 项 | `index.html:27-45` | 核心格式 12 种 + 台账模板 / 报价 ×2 / 目录导出 / 删除目录 / 二维码标签 / 图框模板 |
 
@@ -66,19 +66,19 @@ selftest 对固定 golden 做逐字节或语义比对；PNG 使用 `.meta.json` 
 
 ## 5. 当前发布相关状态
 
-> **快照口径**：以下取数于 2026-11-30 工作树（P0 代码修复已落地、**未提交**）。已提交基线为 `dcdf8a3`，其读数为 4,613 断言 / `VERSION=339` / 864,099 B；两份读数不可混用。
+> **快照口径**：以下取数于 2026-12-01 工作树（HEAD `c16742c`，即 a11y 片提交后）。历史基线 `dcdf8a3` 的读数为 4,613 断言 / `VERSION=339` / 864,099 B；两份读数不可混用。
 
 | 项 | 状态 | 证据 |
 |---|---|---|
-| `build.mjs --check` | 绿 | 登记值与构建一致：871,861 / 283,871 |
-| `npm run ci` 全链路 | 绿（2026-11-30 实跑，exit 0） | 含 check --selftest / build --check / 25 种门禁牙齿；e2e 全量与 perf-browser 不在 ci 内 |
-| `check.mjs`（13 步） | 绿 | 39 项目脚本 + 3 本地包语法、契约 11 项、插件 API 31 键、钩子 13/13/44/8、SW 350 |
-| `badge.mjs --check` | 绿 | 4,730 断言 / 179 分区 / 52 脚本 / 53 spec / 13 步 |
-| `i18n-scan --check` | 绿 | 55.01% / 缺口 7 / UI 17 / 待接入 150 |
+| `build.mjs --check` | 绿 | 登记值与构建一致：882,345 / 287,290 |
+| `npm run ci` 全链路 | 绿（2026-12-01 实跑，exit 0） | 12 条命令串联；含 check --selftest / build --check / 正面基线 10 条 + 28 种门禁牙齿；e2e 全量与 perf-browser 不在 ci 内 |
+| `check.mjs`（13 步） | 绿 | 39 项目脚本 + 3 本地包语法、契约 11 项、插件 API 31 键、钩子 14/14/46/8、SW 374 |
+| `badge.mjs --check` | 绿 | 4,730 断言 / 179 分区 / 52 脚本 / 54 spec / 13 步 |
+| `i18n-scan --check` | 绿 | 62.61% / 缺口 0 / UI 0 / 待接入 8 |
 | `check-discipline --strict` | 绿 | 13/13 → L4 |
-| `check-deletions` | 绿 | 1 条记录 / 269 文件 / 0 违约 |
+| `check-deletions` | 绿 | 1 条记录 / 276 文件 / 0 违约 |
 | `test-local` | 绿 | 3 个包 / 54 项 |
-| e2e / bench / perf-browser | 未运行 | 最近 e2e 全量实跑为 2026-11-28 |
+| e2e / bench / perf-browser | 未运行（本批） | 最近 e2e 全量实跑为 2026-11-30：源码入口 224 通过 + 1 跳过，dist 入口 218 通过 + 7 跳过 |
 | 根目录 `camera-*` 文件 | 禁止读取或修改 | 仓库红线 |
 
 ## 6. 维护约定
