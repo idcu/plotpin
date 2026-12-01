@@ -95,7 +95,8 @@
   @media(pointer:coarse){
     button,select,.side-tab,.tool-btn{min-height:44px}
     .tool-btn{width:46px}
-    .icon-btn,.mini{min-height:36px}
+    /* 触屏图标按钮同样不得低于 44px（旧值 36px 低于本页声明的触控目标策略） */
+    .icon-btn,.mini{min-height:44px}
     input[type=checkbox],input[type=radio]{width:22px;height:22px}
   }
   /* 手机横屏：压缩顶栏与工具栏，侧栏按比例收窄，画布优先占满 */

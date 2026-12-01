@@ -342,6 +342,8 @@ function showLoadAuditBanner(result){
   const text=[err?L('工程加载异常'):'',fallback,newer,msgs.join('；')].filter(Boolean).join('：');
   const bar=document.createElement('div');
   bar.id='loadBanner'; bar.className='load-banner '+(err?'error':'warn');
+  /* 可访问性：常驻横幅是唯一告知渠道，读屏必须有播报语义（错误用 alert，其余 status） */
+  bar.setAttribute('role',err?'alert':'status');
   bar.innerHTML='<span>'+esc(text)+'</span>'+(rescueText
     ?`<button id="loadRescueBtn">${esc(L('导出救援 JSON'))}</button>`
     :`<button id="loadBannerClose">${esc(L('关闭'))}</button>`);
@@ -369,6 +371,7 @@ function showStaleWriteBanner(){
   if(!bar){
     bar=document.createElement('div');
     bar.id='staleWriteBanner'; bar.className='load-banner warn';
+    bar.setAttribute('role','status');
     bar.innerHTML='<span>'+esc(L('另一标签页正在编辑，已暂停自动保存'))+'</span><button id="staleExportBtn">'+esc(L('export')+' '+L('exportJson'))+'</button><button id="staleReloadBtn">'+esc(L('重新载入'))+'</button>';
     document.body.insertBefore(bar,document.body.firstChild);
     $('staleExportBtn').addEventListener('click',()=>{ exportJSON().catch(e=>toast(L('导出失败：{msg}',{msg:e.message}),'error')); });
@@ -381,6 +384,7 @@ function showLeaseConflictBanner(info){
   if(!bar){
     bar=document.createElement('div');
     bar.id='leaseBanner'; bar.className='load-banner warn';
+    bar.setAttribute('role','status');
     bar.innerHTML='<span></span><button id="leaseReloadBtn">'+esc(L('重新载入'))+'</button><button id="leaseClaimBtn">'+esc(L('仍以本页为准'))+'</button>';
     document.body.insertBefore(bar,document.body.firstChild);
     $('leaseReloadBtn').addEventListener('click',()=>location.reload());
@@ -404,6 +408,7 @@ function showSaveFailureBanner(code){
   if(!bar){
     bar=document.createElement('div');
     bar.id='saveBanner'; bar.className='load-banner error';
+    bar.setAttribute('role','alert');
     bar.innerHTML=`<span></span><button id="saveExportBtn">${esc(L('导出 JSON'))}</button><button id="saveCleanBtn">${esc(L('清理空间'))}</button>`;
     document.body.insertBefore(bar,document.body.firstChild);
     $('saveExportBtn').addEventListener('click',()=>{ exportJSON().catch(e=>toast('导出失败：'+e.message,'error')); });
@@ -419,6 +424,7 @@ function showPrecacheIncompleteBanner(info){
   if(!bar){
     bar=document.createElement('div');
     bar.id='precacheBanner'; bar.className='load-banner warn';
+    bar.setAttribute('role','status');
     bar.innerHTML='<span></span><button id="precacheAckBtn"></button>';
     document.body.insertBefore(bar,document.body.firstChild);
     $('precacheAckBtn').textContent=L('知道了');

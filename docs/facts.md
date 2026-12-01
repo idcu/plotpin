@@ -8,12 +8,12 @@
 
 | 指标 | 2026-11-30 快照 | 取数命令 | 说明 |
 |---|---|---|---|
-| 源码重建 raw | 882,176 B（861.5 KB） | `node scripts/build.mjs --check`（输出「861.5 KB」「余量 18944 B」） | 52 段脚本内联为 1 个 HTML；terser `ecma:2020` + `unsafe`/`unsafe_arrows`/`pure_getters` + `passes:6` + 标记层去引号/省略可选闭合标签 + i18n 默认文案去重 + 空 title/aria-label/placeholder 删除 + `data-x*` 属性缩写；工具栏分组按钮运行时生成；长文案共享 `TX_*` 常量。`--check` 已绿（登记值与构建一致），并通过 G-06 结构哨兵 |
-| 源码重建 gzip | 287,240 B（280.5 KB） | 同上（输出「287240 B」） | 预警线 290,816 B（284 KiB） |
+| 源码重建 raw | 882,345 B（861.7 KB） | `node scripts/build.mjs --check`（输出「861.7 KB」「余量 18775 B」） | 52 段脚本内联为 1 个 HTML；terser `ecma:2020` + `unsafe`/`unsafe_arrows`/`pure_getters` + `passes:6` + 标记层去引号/省略可选闭合标签 + i18n 默认文案去重 + 空 title/aria-label/placeholder 删除 + `data-x*` 属性缩写；工具栏分组按钮运行时生成；长文案共享 `TX_*` 常量。`--check` 已绿（登记值与构建一致），并通过 G-06 结构哨兵 |
+| 源码重建 gzip | 287,290 B（280.6 KB） | 同上（输出「287290 B」） | 预警线 290,816 B（284 KiB） |
 | 体积上限 | raw 901,120 B（880 KiB）/ gzip 307,200 B（300 KiB） | `Select-String -Path scripts/lib/budget.mjs -Pattern 'MAX_BYTES'` | 唯一来源；`dist-manifest.json` 的 `maxBytes` / `gzipMaxBytes` 必须一致；2026-11-28 经两次明确授权调至当前值 |
-| 体积余量 | raw 18,944 B / gzip 19,960 B | 上限 − 当前字节 | raw 余量 <8,000 B 警告、<6,000 B 强警告；gzip >284 KiB 预警 |
-| `dist/` 实际产物 | 882,176 B / sha256 `e8c0cf88…` | `Get-ChildItem dist`；`dist/SHA256SUMS.txt` | 与源码重建一致，`build.mjs --check` 绿；`dist/` 未被 git 跟踪 |
-| Service Worker 版本 | `VERSION=373` | `node scripts/check-sw.mjs` | 指纹清单 version=373，57 个预缓存输入一致 |
+| 体积余量 | raw 18,775 B / gzip 19,910 B | 上限 − 当前字节 | raw 余量 <8,000 B 警告、<6,000 B 强警告；gzip >284 KiB 预警 |
+| `dist/` 实际产物 | 882,345 B / sha256 `85a10b71…` | `Get-ChildItem dist`；`dist/SHA256SUMS.txt` | 与源码重建一致，`build.mjs --check` 绿；`dist/` 未被 git 跟踪 |
+| Service Worker 版本 | `VERSION=374` | `node scripts/check-sw.mjs` | 指纹清单 version=374，57 个预缓存输入一致 |
 
 ## 2. 测试与门禁
 
@@ -32,7 +32,7 @@
 | 门禁牙齿 | 正面基线 10/10 + 人为破坏 25/25 | `node scripts/check-gates.mjs` | 只断言非 0 且命中目标关键字；i18n 探针数按当前覆盖率动态计算 |
 | 方法论纪律 | 13/13（L4） | `node scripts/check-discipline.mjs --strict` | 102 条文档命令可解析；最大文档 `docs/features.md` 49.1 KB / 237 行 |
 | 删除账本 | 1 条记录 / 269 个受跟踪文件 / 0 违约 | `node scripts/check-deletions.mjs` | 结构性删除用 `##` 记录，功能级说明用 `###` |
-| i18n 扫描 | 覆盖率 62.61% = 2,442 次出现 / 1,722 去重值（38 个文件）；缺口 0 / UI 硬编码 0 / 已字典待接入 8 / 模板内 0 | `node scripts/i18n-scan.mjs --check` 或 `--json` | 剩余 8 条为数据默认值与引导比较字面量（`catalog.js` 其他/台/产品目录文件名、`props.js` 场地默认名、`interaction.js` 内置文字类型名、`ui-shell.js` 语言前缀比较），不属 UI 文案；阈值 ≥40%、缺口 ≤10、UI ≤20、待接入 ≤150、模板内 =0；字典 PHRASES 1216 / TEMPLATES 146 / DICT.zh 256 键 |
+| i18n 扫描 | 覆盖率 62.61% = 2,442 次出现 / 1,722 去重值（38 个文件）；缺口 0 / UI 硬编码 0 / 已字典待接入 8 / 模板内 0 | `node scripts/i18n-scan.mjs --check` 或 `--json` | 剩余 8 条为数据默认值与引导比较字面量（`catalog.js` 其他/台/产品目录文件名、`props.js` 场地默认名、`interaction.js` 内置文字类型名、`ui-shell.js` 语言前缀比较），不属 UI 文案；阈值 ≥40%、缺口 ≤10、UI ≤20、待接入 ≤150、模板内 =0；字典 PHRASES 1217 / TEMPLATES 146 / DICT.zh 256 键 |
 | Node bench（桩） | 未运行 | `node scripts/bench.mjs` | Node 桩数据，不能替代浏览器性能结论 |
 | 浏览器 perf 基线 | 未运行 | `node scripts/perf-browser.mjs` | 只有 Chromium 自动化证据；Firefox/WebKit 不算支持承诺 |
 

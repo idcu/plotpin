@@ -2,8 +2,8 @@
 # 生成：node scripts/check-sw.mjs --update（bump sw.js VERSION 后必须执行）
 # 指纹：UTF-8 读取、CRLF→LF 归一后取 sha256；路径字典序、统一 / 分隔
 # 合并冲突：不要手工合并哈希行，取合并后的工作树重新执行 --update
-version=373
-c530dc217f431cb65f2f8756d737943912a928c75478a77545710f32bf440c67  css/style.css
+version=374
+1d97a4a70b6bd331b3d1cf6983f152a9eac64b12eed3fe1bbccd42747b3b203b  css/style.css
 03fa8ea34816f5b6fb57dd5a1908019ab93691f34ecd02c1027b705ceb3d7cb0  icon.svg
 c9e9f5097b497eea3f5007aad41f55959d73cc8eeff468e0495732095926c4e0  index.html
 ac1a25e9004be7c200e0724a2ab7c45f173b054712d321f2f4df9d49b9bcb5fe  js/common/content-assets.js
@@ -44,7 +44,7 @@ d22aaf6f07f85c8e0849e8acd0e20a6dc963ff84eb07ed37afbf5cba22b7274c  js/features/pa
 15f87922b71cd88a77b33b0bdd08c55db18d847522772a611e4e64295eeed91b  js/features/rules.js
 8287ae3987a34645a257b24083359a9f92453135b687f720d7d9050d49136eb0  js/features/snapshot-ui.js
 ce99c25e145b2d011d1961bb05f5a6e87dc4a6cd2151bd9280999ab2bb4ec29f  js/features/ui-panels.js
-541f998a125da5c3f384c8e01850c64981ff8281b39a6d4cfcbf1af28a292608  js/features/ui-shell.js
+8bf9202ae8b726a0088fad95936dc9e4cd962a6501604a86f359c0e5a8c129e3  js/features/ui-shell.js
 34d4ca019bf4e3e7f7e8bb648d46a2c7d9ebe6b4eca0a11f9e1203ceeba47e40  manifest.webmanifest
 d574a50ebb753079a9467ecfd63d73ef75bde2cdb46cb72bfd2b99edeb4a41e3  ngm.local/core/lease/src/core.js
 c2645d991ddb209e56851cc3b2dd0a029f8543ff879b99117a66f3163c1d6dbb  ngm.local/core/svg-sanitize/src/core.js
@@ -59,4 +59,4 @@ a8ea2ff4d2ce03822a1a00f192ac2b76faf3f58181289bb2344e0d79417a78c7  ngm.vendor/git
 1be284fb8b54201feef446fb0ad41e59f794f9ca8499eb122c290d49886451c4  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xlsx-read/src/vendor/xlsx.js
 8a3aaf175de715dc299c259922c976bff16fca6f7956ba31032496048f636e23  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xml-lite/src/vendor/xml-lite.js
 8bee1e6a1e46fcf5f24289579a93475319f95c8a4534682642c40e6952b940aa  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/zip/src/vendor/zip.js
-7532d0842b5f429438e8c3c2d1a60cea257e69efe43c600fa32ba845e303bf8a  sw.js
+8d24142c8b9c23189fd49066746342f9d85d000aba82e310f4bb50a26df6fda1  sw.js
