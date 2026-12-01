@@ -11,7 +11,7 @@
 
 | 层 | 入口 | 运行环境 | 规模 | 在 `npm run ci` |
 |---|---|---|---|---|
-| 逻辑自测 | `scripts/selftest.mjs` | Node（真实 `js/` 源码 + canvas/DOM 桩） | **179 个分区 / 4730 条断言 / 加载 52 个脚本**（工作树读数；上一轮 4,728，增量 +2 = 布点 maxAdd=0） | 是（`check.mjs --selftest` 第 10 步） |
+| 逻辑自测 | `scripts/selftest.mjs` | Node（真实 `js/` 源码 + canvas/DOM 桩） | **179 个分区 / 4730 条断言 / 加载 54 个脚本**（工作树读数；上一轮 4,728，增量 +2 = 布点 maxAdd=0） | 是（`check.mjs --selftest` 第 10 步） |
 | 本地包测试 | `scripts/test-local.mjs` | Node（`ngm.local/**/test/*.test.mjs`） | **3 个包 / 54 项**（core-lease 23 + core-svg-sanitize 20 + format-pdf-vector 11；不计入 selftest） | 是（独立第 3 条命令） |
 | 浏览器 e2e | `scripts/e2e.mjs` → Playwright | 真实 Chromium（headless） | **54 个 spec / 225 个用例**（**2026-11-30 全量实跑：源码入口 224 通过 + 1 跳过 4.9m；dist 入口 218 通过 + 7 跳过 4.4m**） | 否（`npm run ci:full` 才含） |
 | 真实浏览器性能 | `scripts/perf-browser.mjs` → `tests/perf/*.mjs` | Chromium + 真实 Canvas2D（本机 SwiftShader） | **8 个文件**（含共用夹具 `fixture.mjs`） | 否（不进 CI，不进 `perf-nightly` 的有效统计） |

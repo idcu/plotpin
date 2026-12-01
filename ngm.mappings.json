@@ -15,6 +15,18 @@
     },
     {
       "from": "gitee:idcu/ngm-repo",
+      "to": "./ngm.vendor/gitee.com/idcu/ngm-repo/packages/core/text-decode",
+      "path": "packages/core/text-decode",
+      "main": "./src/index.mjs"
+    },
+    {
+      "from": "gitee:idcu/ngm-repo",
+      "to": "./ngm.vendor/gitee.com/idcu/ngm-repo/packages/core/units",
+      "path": "packages/core/units",
+      "main": "./src/index.mjs"
+    },
+    {
+      "from": "gitee:idcu/ngm-repo",
       "to": "./ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/dsv",
       "path": "packages/format/dsv",
       "main": "./src/index.mjs"

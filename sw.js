@@ -17,7 +17,7 @@
  *   导航请求            → cache-first + 后台更新（离线立即开；在线时静默刷新缓存里的 index.html），
  *                            未命中且离线时返回离线提示页（200），不是 503。
  */
-const VERSION = '374';
+const VERSION = '375';
 const CACHE = 'plotpin-v' + VERSION;
 /* 运行时回填单独一个缓存：与预缓存清单分开，LRU 淘汰不会误删发行文件 */
 const RT_CACHE = CACHE + '-rt';

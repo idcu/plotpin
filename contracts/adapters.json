@@ -45,11 +45,22 @@
     {
       "file": "js/common/pdf-read.js",
       "modules": [
-        "packages/format/pdf"
+        "packages/format/pdf",
+        "packages/core/text-decode"
       ],
       "keeps": [
         "global.PdfRead=",
-        "__idcuPdf"
+        "__idcuPdf",
+        "__idcuTextDecode"
+      ]
+    },
+    {
+      "file": "js/features/ui-panels.js",
+      "modules": [
+        "packages/core/units"
+      ],
+      "keeps": [
+        "__idcuUnits"
       ]
     },
     {

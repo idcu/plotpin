@@ -49,9 +49,21 @@
     },
     {
       "name": "gitee:idcu/ngm-repo",
-      "ref": "packages/format/xlsx-read/v0.3.2",
+      "ref": "packages/format/xlsx-read/v0.3.3",
       "refType": "tag",
       "path": "packages/format/xlsx-read"
+    },
+    {
+      "name": "gitee:idcu/ngm-repo",
+      "ref": "packages/core/text-decode/v0.1.0",
+      "refType": "tag",
+      "path": "packages/core/text-decode"
+    },
+    {
+      "name": "gitee:idcu/ngm-repo",
+      "ref": "packages/core/units/v0.1.0",
+      "refType": "tag",
+      "path": "packages/core/units"
     },
     {
       "name": "gitee:idcu/ngm-repo",

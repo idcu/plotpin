@@ -791,12 +791,12 @@ function renderStats(){
   });
   refreshStorageUsage();
 }
+/* 字节数文案：位数与最大单位（到 GB、KB 1 位 / MB·GB 2 位）留在本地语义里，
+   量纲格式化本身委托 @idcu/core-units 的 precise 预设；非有限值与负数仍显示 '-'，
+   与公共模块的 invalid（'-'）一致，但负数在这里按「无意义」处理而不是 '-5 B'。 */
 function formatBytes(n){
   if(!Number.isFinite(n)||n<0) return '-';
-  if(n<1024) return n+' B';
-  if(n<1024*1024) return (n/1024).toFixed(1)+' KB';
-  if(n<1024*1024*1024) return (n/1024/1024).toFixed(2)+' MB';
-  return (n/1024/1024/1024).toFixed(2)+' GB';
+  return globalThis.__idcuUnits.formatBytes(n,'precise');
 }
 function refreshStorageUsage(){
   const box=$('storageBox'); if(!box) return;

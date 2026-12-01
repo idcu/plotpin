@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 3,
+  "name": "@idcu/core-text-decode",
+  "version": "0.1.0",
+  "runtime": "node",
+  "main": "./src/index.mjs",
+  "dependencies": []
+}

@@ -2,15 +2,15 @@
 # 生成：node scripts/check-sw.mjs --update（bump sw.js VERSION 后必须执行）
 # 指纹：UTF-8 读取、CRLF→LF 归一后取 sha256；路径字典序、统一 / 分隔
 # 合并冲突：不要手工合并哈希行，取合并后的工作树重新执行 --update
-version=374
+version=375
 1d97a4a70b6bd331b3d1cf6983f152a9eac64b12eed3fe1bbccd42747b3b203b  css/style.css
 03fa8ea34816f5b6fb57dd5a1908019ab93691f34ecd02c1027b705ceb3d7cb0  icon.svg
-c9e9f5097b497eea3f5007aad41f55959d73cc8eeff468e0495732095926c4e0  index.html
+96d94074b93d1a4d123d07c5a8201fdaa0d678dc9ce4672fb615b678b4e91574  index.html
 ac1a25e9004be7c200e0724a2ab7c45f173b054712d321f2f4df9d49b9bcb5fe  js/common/content-assets.js
 538ade5b75e5a6fed346f13dbd393ad1b7cd14003f591d8a6ab5581f34554ec6  js/common/dxf.js
 2e31f9f7e8753048ef30e1f0278d575718b82c4bb48a3b26cfb62cc57eedf194  js/common/i18n.js
 fbcecd984677bac15092e2ab969204c5546c1356ba7584896c2175dfdb9cefdf  js/common/merge.js
-79f7532f3035be344b8bad045fc69a729bfb83cb36687db79a755838da5cf64e  js/common/pdf-read.js
+05d4573ae8af7e07517568cae61ee5c4c8dd4c5d721c00a12bc5e1ad42898ba7  js/common/pdf-read.js
 8f58aa1b53116e00d46d88c15856c3aa9b24dfa6110f4856b7da982b51df91ec  js/common/pdf-vector.js
 0c65f04786e41c13878d9acc22de2dbe8ab87a6593063155f291e75c7a1fed55  js/common/pdf.js
 2b64520f255a3e712eec295380877150b9193988ad29b35914cf75480685fc7c  js/common/qr.js
@@ -43,7 +43,7 @@ d22aaf6f07f85c8e0849e8acd0e20a6dc963ff84eb07ed37afbf5cba22b7274c  js/features/pa
 6bda54c34eb4bbd0af962d86d028961ed490157dabc67a9790a45f527592fab8  js/features/props.js
 15f87922b71cd88a77b33b0bdd08c55db18d847522772a611e4e64295eeed91b  js/features/rules.js
 8287ae3987a34645a257b24083359a9f92453135b687f720d7d9050d49136eb0  js/features/snapshot-ui.js
-ce99c25e145b2d011d1961bb05f5a6e87dc4a6cd2151bd9280999ab2bb4ec29f  js/features/ui-panels.js
+76fc2d9cf0db6443001f5ab3934644841617dda4b740a8b24cd6da9a9dd7b55f  js/features/ui-panels.js
 8bf9202ae8b726a0088fad95936dc9e4cd962a6501604a86f359c0e5a8c129e3  js/features/ui-shell.js
 34d4ca019bf4e3e7f7e8bb648d46a2c7d9ebe6b4eca0a11f9e1203ceeba47e40  manifest.webmanifest
 d574a50ebb753079a9467ecfd63d73ef75bde2cdb46cb72bfd2b99edeb4a41e3  ngm.local/core/lease/src/core.js
@@ -51,12 +51,14 @@ c2645d991ddb209e56851cc3b2dd0a029f8543ff879b99117a66f3163c1d6dbb  ngm.local/core
 3d3492d34a3d6d573a3eeb836d1120460be7cef273771bbbe5898130edce1225  ngm.local/format/pdf-vector/src/core.js
 5e1137eca399e2bd0a85e1890268b319aec2fffd3c20354fd8664ff079ad7909  ngm.vendor/gitee.com/idcu/ngm-repo/packages/core/assets/src/core.js
 4c6e26b341a211b76218e26fc9fa5f644077bc0136e28348b4b529558b42bd02  ngm.vendor/gitee.com/idcu/ngm-repo/packages/core/geometry/src/core.js
+13edf147af78cafac6387e98fd270ab0cb8503230ad30999efca016cfb5289e9  ngm.vendor/gitee.com/idcu/ngm-repo/packages/core/text-decode/src/core.js
+6985a97a1aaac32e28dcc42b93c0752f2a9dc5051ec55475b6fb67e254294691  ngm.vendor/gitee.com/idcu/ngm-repo/packages/core/units/src/core.js
 8f893da7e2a131e5795628f813b1999879a7cbe67a57812de0072b3ede63a21a  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/dsv/src/vendor/dsv.js
 3dc8286a903c2308305c5b7230491da671950e0cf04535b07b0c1d6586697877  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/dxf/src/core.js
 a8ea2ff4d2ce03822a1a00f192ac2b76faf3f58181289bb2344e0d79417a78c7  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/pdf-image/src/core.js
 9e8d4bacde21fad0441a88207efc6f4966ad53fc8c28b289a11f2e4f8fbfe4fa  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/pdf/src/core.js
 202910ffd949406f841020fb4f2940a8f35dec4b60610943a67748a1f46901d0  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/qr/src/core.js
-1be284fb8b54201feef446fb0ad41e59f794f9ca8499eb122c290d49886451c4  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xlsx-read/src/vendor/xlsx.js
+ca7438c1a2f07477e0b9ed96c10ebf60c54cdc6c5b792c5a8f918b3596814fcc  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xlsx-read/src/vendor/xlsx.js
 8a3aaf175de715dc299c259922c976bff16fca6f7956ba31032496048f636e23  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/xml-lite/src/vendor/xml-lite.js
 8bee1e6a1e46fcf5f24289579a93475319f95c8a4534682642c40e6952b940aa  ngm.vendor/gitee.com/idcu/ngm-repo/packages/format/zip/src/vendor/zip.js
-8d24142c8b9c23189fd49066746342f9d85d000aba82e310f4bb50a26df6fda1  sw.js
+b3dfd15c5b11aa45514fa7226c790ee5c35c7d3200a883cec3ba55321a11a8b2  sw.js

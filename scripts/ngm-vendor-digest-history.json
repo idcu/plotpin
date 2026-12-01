@@ -18,6 +18,26 @@
         "packages/format/zip": "sha256:e31147d934ce14d1ff6e8ec352ad3124fffe0ffee94d6d77944287bfcfbb437a"
       },
       "hash": "5685666b58e3c6e876fc5d8999cd299aff5d48c475b829eb5c7ddc52821245a8"
+    },
+    {
+      "at": "2026-12-01T12:19:40.312Z",
+      "head": "5af8089a74240c588c7af49fd778c56ff2b6226b",
+      "reason": "接入 core/text-decode v0.1.0 与 core/units v0.1.0，xlsx-read 升 0.3.3",
+      "modules": {
+        "packages/core/assets": "sha256:38261462ab3c73c89e722d5549cc6bbfe2ad4a43470da5ae03eb80d3cece09a3",
+        "packages/core/geometry": "sha256:146b90dd3ba49a1f8b6f860857033a4b8914f7bcb63c7d569d0fded59e4ca870",
+        "packages/core/text-decode": "sha256:09581be16a048742408b5be7662ff4e3e5f29a17514a060505be35387e22d392",
+        "packages/core/units": "sha256:91b5bf0573d438ac833db2904d128dd655c6eea098694279aa2cd94343b0e474",
+        "packages/format/dsv": "sha256:cb51268dc858efc1d68ec843784d16550dccf7f41c76503b50389600a98c93d9",
+        "packages/format/dxf": "sha256:2ebb02579d4d757ddf007419bda30315f9d46f8fe761bc880227c76890cc17a1",
+        "packages/format/pdf": "sha256:d69da4bb3380a90fa273be1707c84727ab7e1363bf102a171aea7f4046b28bc7",
+        "packages/format/pdf-image": "sha256:146e1d1d10fb532efd091129403acf2ec846dcc1142559d86cb3ea0f5757cf63",
+        "packages/format/qr": "sha256:b332e61424c3bbb24a57f03720039cb82d863874e14a8d271f4c405dd6581c65",
+        "packages/format/xlsx-read": "sha256:d5e390f3a6f8ff65e68c9d987823280298d14c1f45516cfa8d29fda8926b0a96",
+        "packages/format/xml-lite": "sha256:c0f475865558e576ce6cfdf7c29c3a9da71fc246b2c57b9cc956909b87b986cd",
+        "packages/format/zip": "sha256:e31147d934ce14d1ff6e8ec352ad3124fffe0ffee94d6d77944287bfcfbb437a"
+      },
+      "hash": "85090e31bd25ab398eca477309af096f952cb0032c61b36f1c14920cf8405dd9"
     }
   ]
 }

@@ -3,7 +3,9 @@
  *  - 对象/xref 扫描、FlateDecode 解压（浏览器 DecompressionStream，zlib/deflate-raw 双兜底）
  *  - 内容流算子：m/l/c/v/y/re/h/S/f/b/q/cm + 文本 BT..ET（Tj/TJ/Tm/Td/Tf）
  *  - 内嵌图像：DCTDecode 直接取 JPEG；FlateDecode 原始像素重组为 PNG（RGB/灰度，PNG 预测器）
- * 文本编码：UTF-16BE/LE BOM → GBK 严格解码 → ASCII 原样；解不开的按条计数并跳过（不再整段丢中文）
+ * 文本编码：BOM（UTF-8/UTF-16LE/BE）→ 严格 UTF-8 → GBK 严格解码；解不开的按条计数并跳过（不再整段丢中文）
+ *   BOM/UTF-8 判定委托 @idcu/core-text-decode（encodings:[] 关掉它的宽松回落），
+ *   GBK 仍用 fatal:true 严格解，保住「解不开返回 null 让调用方计 textErrors」的语义。
  * 不支持：嵌入字体 ToUnicode/CID 字形映射、CMYK/LZW、压缩对象流（CAD 打印 PDF 通常不涉及）
  * 坐标：PDF 点（1/72 英寸，Y 向上），输出已按 MediaBox 左下角归零，与内部世界坐标朝向一致 */
 (function (global) {
@@ -11,6 +13,8 @@
 
 const __pdf=globalThis.__idcuPdf;
 if(!__pdf) throw new Error('pdf-read.js：缺少 @idcu/format-pdf，请检查 index.html 脚本顺序');
+const __textDecode=globalThis.__idcuTextDecode;
+if(!__textDecode) throw new Error('pdf-read.js：缺少 @idcu/core-text-decode，请检查 index.html 脚本顺序');
 const PT_TO_METER=__pdf.PT_TO_METER;
 /* 读取上限：防止畸形/超大 PDF 与解压炸弹耗尽内存（测试可传入更小的 opt） */
 const PDF_LIMITS=__pdf.PDF_LIMITS;
@@ -73,20 +77,16 @@ function mulCTM(m,cm){
 const ID=[1,0,0,1,0,0];
 function applyCTM(m,p){ return [m[0]*p[0]+m[2]*p[1]+m[4], m[1]*p[0]+m[3]*p[1]+m[5]]; }
 
-/** PDF 字符串字节 → Unicode：BOM 优先，其次 GBK 严格解码；解不开返回 null（由调用方计数并跳过） */
+/** PDF 字符串字节 → Unicode：BOM 优先，其次严格 UTF-8，最后 GBK 严格解码；解不开返回 null（由调用方计数并跳过）
+ *  encodings:[] 让公共模块在 UTF-8 失败时不做宽松回落，从而把「解不开」的判断权留在这里：
+ *  fallback=true 且无 BOM 就说明既不是 BOM 也不是合法 UTF-8，交给 GBK 严格解，失败才 null。 */
 function decodePdfText(raw){
   if(!raw) return '';
   const b=new Uint8Array(raw.length);
   for(let i=0;i<raw.length;i++) b[i]=raw.charCodeAt(i)&0xff;
-  if(b.length>=2&&b[0]===0xFE&&b[1]===0xFF){
-    let s=''; for(let i=2;i+1<b.length;i+=2) s+=String.fromCharCode((b[i]<<8)|b[i+1]);
-    return s;
-  }
-  if(b.length>=2&&b[0]===0xFF&&b[1]===0xFE){
-    let s=''; for(let i=2;i+1<b.length;i+=2) s+=String.fromCharCode(b[i]|(b[i+1]<<8));
-    return s;
-  }
-  if(b.every(c=>c<128)) return raw;
+  const r=__textDecode.decodeText(b,{encodings:[]});
+  if(!r.fallback) return r.text;
+  if(r.bom) return r.text;                                  /* UTF-16LE/BE：BOM 已定码 */
   try{ return new TextDecoder('gbk',{fatal:true}).decode(b); }
   catch(_){ return null; }
 }
