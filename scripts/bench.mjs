@@ -64,7 +64,7 @@ const PAIRS = 3;
 /* 按 Node 大版本分建基准：比值同时受宿主 CPU 与 V8 版本影响，单一 R_REF 在双环境下必然误判。
    只登记「已实测」的版本；未登记的（例如 CI 的 Node 20）打印「待测」，不做任何判定。 */
 const R_REF_BY_NODE = {
-  '26': 2.504   // i5-11400 / Node 26.13：五次 median(opt)/median(calib) 的中位数（2.376–2.632，极差 10.8%）
+  '26': 2.738   // i5-11400 / Node 26.13：固定 6000 圈口径下五次 median/median 的中位数（2.630–2.877，极差 9.4%）
 };
 const R_WARN_FACTOR = 1.10;    // 观测参考线：归一化比值超过 R_REF × 1.10 只告警
 const CALIB_MIN_MS = 50;       // 探针异常判据：校准耗时下限（只告警）
@@ -161,14 +161,12 @@ api.invalidateStatic(); api.drawScene(ctxStub, api.state.viewport, W, H, { inter
 /* ---- 同轮校准探针（观测项：只打印，未参与判据）----
    固定计算量 + 固定内存布局 + 零分配，指令组合与布点优化同源（TypedArray 读写 +
    整数/浮点标量运算 + 二维索引运算），用来把「宿主机快慢」从「代码变慢」里分离。
-   时长自适应：先小样本测速、反算圈数，让校准在各宿主上都接近 CALIB_TARGET_MS。
-   固定圈数会在快机上把校准压到 165 ms（CI 实测），计时噪声反而放大。 */
+   口径必须是**固定工作量**：曾试「按时长自适应（钉 400 ms）」——校准被钉成常数后，
+   比值退化成 opt/400ms，跨机型极差 44.8%（EPYC 9V74 3.28 / 9V45 2.26），归一化失效。
+   固定 6000 圈时，同一批数据折算的跨机型差只有 ~6.4%。 */
 const CALIB_N = 140;              // 行
 const CALIB_M = 140;              // 列
-const CALIB_TARGET_MS = 400;      // 目标时长（各宿主统一到这个量级）
-const CALIB_PROBE_PASS = 2000;    // 反算圈数用的小样本（200 圈只有 ~18ms，测速抖动会让圈数在 4100–7100 间乱跳）
-const CALIB_PASS_MIN = 500;
-const CALIB_PASS_MAX = 40000;
+const CALIB_PASS = 6000;          // 固定圈数：各宿主耗时不同才是可比的「固定工作量」
 let calibSink = 0;
 let spinSink = 0;
 /* 缓冲区在模块级一次性分配并复用：每次调用都 new 两个 TypedArray 会把分配与 GC 计入耗时，
@@ -195,15 +193,9 @@ function calibWork(passes) {
   }
   return sum;
 }
-/** 反算「约 targetMs 的圈数」：两次预热（JIT + 缓存稳定）后热态测速，再线性外推 */
-function calibPassesFor(targetMs) {
-  calibSink = (calibSink + calibWork(CALIB_PROBE_PASS)) & 1023;
-  calibSink = (calibSink + calibWork(CALIB_PROBE_PASS)) & 1023;
-  const t0 = now();
-  calibSink = (calibSink + calibWork(CALIB_PROBE_PASS)) & 1023;
-  const dt = Math.max(now() - t0, 0.5);
-  const passes = Math.round(CALIB_PROBE_PASS * targetMs / dt);
-  return Math.min(CALIB_PASS_MAX, Math.max(CALIB_PASS_MIN, passes));
+/** 预热一次（JIT + 缓存状态），之后所有计时都在同一工作量上进行 */
+function calibWarmup() {
+  calibSink = (calibSink + calibWork(CALIB_PASS)) & 1023;
 }
 
 function timeSamples(n, fn) {
@@ -279,7 +271,8 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
   }
   /* 交错采样：每次量完布点优化，立刻量一次校准探针（同一热稳态、同一进程），
      optimizerMs 仍是「多次取最小」，现行绝对判据的输入口径不变；校准与比值只作观测。 */
-  const calibPasses = calibPassesFor(CALIB_TARGET_MS);
+  calibWarmup();
+  const calibPasses = CALIB_PASS;
   for (let i = 0; i < PAIRS; i++) {
     const t0 = now();
     last = api.optimizeCameraPlacement(api.state);
@@ -304,8 +297,8 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
      所以除了「配对比值」，同时输出两边的原始样本中位数，供父进程算 median/median。 */
   out.optimizerTimesMs = times.map(v => +v.toFixed(1));
   out.calibTimesMs = ctimes.map(v => +v.toFixed(1));
-  /* 探针完整性（观测用）：同圈数两次结果必须相同，且不能退化成 0（被 JIT 折叠） */
-  out.calibDeterministic = calibWork(CALIB_PROBE_PASS) === calibWork(CALIB_PROBE_PASS);
+  /* 探针完整性（观测用）：同一工作量两次结果必须相同，且不能退化成 0（被 JIT 折叠） */
+  out.calibDeterministic = calibWork(200) === calibWork(200);
   out.optimizerCalibRatios = ratios.map(v => +v.toFixed(3));
 }
 
