@@ -58,12 +58,16 @@ const PAIRS = 3;
    宿主机慢 15% 就翻红。计划改用「布点优化 ÷ 同轮校准探针」的比值把宿主快慢约掉。
    2026-12-01 首次切换（R_LIM=3.83）在 CI 上被判红：同源码本机 Node 26 比值 3.05–3.17，
    CI Node 20 / EPYC 9V45 为 3.837（超出 0.2%），证明比值还存在「V8 版本 + 宿主」双因素偏移。
-   故**判据已回滚为 1500 ms**，比值先只观测：先修探针时长自适应，再按 Node 大版本分别建 R_REF，
-   收够 ≥3 次 CI 实测后才定 R_LIM。设计见 docs/plans/bench-relative-gate-2026-12-01.md。 */
-const R_REF = 3.06;            // 本机（i5-11400 / Node 26）五次池化中位数的均值，仅作观测参考
-const R_WARN = 3.37;           // 观测参考线（R_REF × 1.10），超过只告警
+   故**判据已回滚为 1500 ms**，比值先只观测：探针已改时长自适应与稳健统计，
+   R_REF 按 Node 大版本分别登记（见下），收够 ≥3 次 CI 实测后才定 R_LIM。
+   设计见 docs/plans/bench-relative-gate-2026-12-01.md。 */
+/* 按 Node 大版本分建基准：比值同时受宿主 CPU 与 V8 版本影响，单一 R_REF 在双环境下必然误判。
+   只登记「已实测」的版本；未登记的（例如 CI 的 Node 20）打印「待测」，不做任何判定。 */
+const R_REF_BY_NODE = {
+  '26': 2.504   // i5-11400 / Node 26.13：五次 median(opt)/median(calib) 的中位数（2.376–2.632，极差 10.8%）
+};
+const R_WARN_FACTOR = 1.10;    // 观测参考线：归一化比值超过 R_REF × 1.10 只告警
 const CALIB_MIN_MS = 50;       // 探针异常判据：校准耗时下限（只告警）
-const CALIB_SINK_EXPECT = 64;  // 探针校验位：PAIRS=3 时 calibSink 的确定性期望值（改 PAIRS 必须同步改这里）
 
 /* 父进程只负责「编排 3 轮 + 取最小值 + 判定」；真正测量在 BENCH_CHILD=1 的子进程里。 */
 if (process.env.BENCH_CHILD !== '1') runParent();
@@ -564,6 +568,9 @@ function printHuman(out, rounds) {
   console.log(`  同轮校准比（布点优化 ÷ 校准探针）：${out.optimizerCalibMediansRatio}【median/median：opt ${out.optimizerMedianMs} ms / calib ${out.calibMedianMs} ms】` +
     `；配对比值中位数 ${out.optimizerCalibMedian}（原始 ${out.optimizerCalibRawMedian}，剔除 ${out.optimizerCalibDropped} 个偏离 >20% 的样本，保留极差 ${out.optimizerCalibSpreadPct}%）` +
     `；校准 ${out.calibPasses} 圈 / 最小 ${out.calibMsMin} ms，确定性 ${out.calibDeterministic ? '是' : '否'}——仅观测，未参与判据`);
+  console.log(out.rRef
+    ? `  归一化：R_REF(Node ${out.nodeMajor}) = ${out.rRef} → 本次 ${out.optimizerCalibNormalized}× （仅观测；参考线 ${R_WARN_FACTOR}×）`
+    : `  归一化：Node ${out.nodeMajor} 的 R_REF 尚未实测（待 CI 采样后登记）——本次不做任何判定`);
   console.log(`  大场地覆盖率：5000×5000m + 30 摄像头 ${out.coverageBigMs} ms（${out.coverageBigCells} 格，覆盖率 ${out.coverageBigRatio}%，目标 < 300ms）`);
   console.log(`  缩放无关性：zoom 0.25/1/4/16 覆盖率 ${out.coverageZoomRatios.join(' / ')}%，差异 ${out.coverageZoomSpreadPp} 个百分点（目标 ≤ 1）`);
   console.log(`  规则检查：2000 对象 / ${out.ruleTypeCount} 类型阈值 ${out.ruleCheckMs} ms（候选对 ${out.rulePairs} / 理论 ${out.ruleTheoretical}，${(out.rulePairRatio * 100).toFixed(2)}%，违规 ${out.ruleViolations} 条，目标 ≤ 500ms）`);
@@ -647,6 +654,12 @@ function runParent() {
   }
   out.calibPasses = rounds[0] && rounds[0].calibPasses;
   out.calibDeterministic = rounds.every(r => r.calibDeterministic);
+  /* 按 Node 大版本取 R_REF：未实测的版本只打印「待测」，不做任何判定 */
+  out.nodeMajor = process.versions.node.split('.')[0];
+  out.rRef = Object.prototype.hasOwnProperty.call(R_REF_BY_NODE, out.nodeMajor) ? R_REF_BY_NODE[out.nodeMajor] : null;
+  out.optimizerCalibNormalized = out.rRef && Number.isFinite(out.optimizerCalibMediansRatio)
+    ? +(out.optimizerCalibMediansRatio / out.rRef).toFixed(3)
+    : null;
   out.calibMsMin = +Math.min(...rounds.map(r => r.calibMs)).toFixed(1);
   out.optimizerCalibRatios = rounds.map(r => (r.optimizerCalibRatios || []).map(v => +v.toFixed(3)));
 
@@ -662,8 +675,8 @@ function runParent() {
   if (!(out.calibMsMin >= CALIB_MIN_MS) || out.calibDeterministic === false) {
     console.warn(`⚠️  校准探针异常：calib ${out.calibMsMin} ms / 确定性 ${out.calibDeterministic ? '是' : '否'}（仅观测，不阻断）`);
   }
-  if (Number.isFinite(out.optimizerCalibMedian) && out.optimizerCalibMedian > R_WARN) {
-    console.warn(`⚠️  布点优化/校准比 ${out.optimizerCalibMedian} > 观测参考线 ${R_WARN}（仅观测，不阻断）`);
+  if (out.optimizerCalibNormalized !== null && out.optimizerCalibNormalized > R_WARN_FACTOR) {
+    console.warn(`⚠️  布点优化/校准比归一化 ${out.optimizerCalibNormalized}× > 参考线 ${R_WARN_FACTOR}×（Node ${out.nodeMajor}，仅观测不阻断）`);
   }
   for (const g of gateList(out)) {
     const bad = g.op === '≤' ? g.value > g.limit : g.value < g.limit;
