@@ -31,7 +31,8 @@ $('clearFloorBtn').onclick=()=>{
 };
 $('importBtn').onclick=()=>$('fileInput').click();
 /* -------------------- 多工程库 -------------------- */
-const BG_KIND_LABELS={image:'图片底图',rect:'矩形场地',circle:'圆形场地',ellipse:'椭圆场地',sector:'扇形场地',parallelogram:'平行四边形场地',polygon:'多边形场地'};
+/* 语言可在运行时切换：标签表按调用求值，模块级常量会在切换后残留旧语言 */
+const BG_KIND_LABELS=()=>({image:L('图片底图'),rect:L('矩形场地'),circle:L('圆形场地'),ellipse:L('椭圆场地'),sector:L('扇形场地'),parallelogram:L('平行四边形场地'),polygon:L('多边形场地')});
 $('projBtn').onclick=openProjectLibrary;
 $('floorBtn').onclick=openFloorManager;
 /**
@@ -45,7 +46,7 @@ function openFloorManager(){
     const active=f.id===state.activeFloorId;
     const n=floorObjectCount(f);
     const kind=active?state.background.kind:(f.background&&f.background.kind);
-    const label=BG_KIND_LABELS[kind]||'矩形场地';
+    const label=BG_KIND_LABELS()[kind]||L('矩形场地');
     return `<div class="proj-row${active?' bound':''}" data-floor="${esc(f.id)}">
       <div class="proj-info"><b>${esc(f.name)}</b>${active?`<span class="proj-tag">${esc(L('当前楼层'))}</span>`:''}
         <span class="hint-text">${n} ${esc(L('个对象'))} · ${esc(L(label))}</span></div>
@@ -96,7 +97,7 @@ async function openProjectLibrary(){
   const projects=await listProjects();
   const rows=projects.map(p=>{
     const dt=p.updatedAt?new Date(p.updatedAt).toLocaleString():'';
-    const bg=BG_KIND_LABELS[p.bgKind]||p.bgKind;
+    const bg=BG_KIND_LABELS()[p.bgKind]||p.bgKind;
     return `<div class="proj-row${p.bound?' bound':''}" data-id="${esc(p.id)}">
       <div class="proj-info"><b>${esc(p.name)}</b>${p.bound?`<span class="proj-tag">${esc(L('当前打开'))}</span>`:''}
         <span class="hint-text">${p.objectCount} ${esc(L('个对象'))} · ${esc(L(bg))} · ${esc(dt)}</span></div>

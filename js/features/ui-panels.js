@@ -402,8 +402,8 @@ function batchAnnotKeys(items){
 }
 /** 键的显示名：折线选中时 edge 叫「段长」，全闭合时 node 叫「顶点坐标」 */
 function batchAnnotLabel(key,items){
-  if(key==='edge') return items.every(o=>o.kind==='line')?'段长':'边长';
-  if(key==='node') return items.every(o=>o.closed)?'顶点坐标':'节点坐标';
+  if(key==='edge') return items.every(o=>o.kind==='line')?L('段长'):L('边长');
+  if(key==='node') return items.every(o=>o.closed)?L('顶点坐标'):L('节点坐标');
   return annotLabel(null,key);
 }
 /** 批量标注的唯一作用范围：选中且可编辑 */
@@ -444,7 +444,7 @@ function setSelectedAnnot(on,key){
   if(!plan.length) return toast('选中对象标注状态未变化','warn');
   pushHistory();
   plan.forEach(([o,k])=>setAnnot(o,k,on));
-  commitChange(key?'已更新图上标注':(on?'已批量显示标注':'已批量隐藏标注'), Array.from(new Set(plan.map(([o])=>o.id))));
+  commitChange(key?L('已更新图上标注'):(on?L('已批量显示标注'):L('已批量隐藏标注')), Array.from(new Set(plan.map(([o])=>o.id))));
 }
 $('batchAnnotAll').addEventListener('change',()=>{ const on=$('batchAnnotAll').checked; setSelectedAnnot(on); renderBatchAnnot(); });
 
@@ -816,7 +816,7 @@ function refreshStorageUsage(){
   };
   if(navigator.storage&&navigator.storage.estimate){
     navigator.storage.estimate()
-      .then(est=>render(est.usage||lsBytes,est.quota||0,'IndexedDB 含底图'))
+      .then(est=>render(est.usage||lsBytes,est.quota||0,L('IndexedDB 含底图')))
       .catch(()=>render(lsBytes,0,'localStorage'));
   }else render(lsBytes,0,'localStorage');
 }

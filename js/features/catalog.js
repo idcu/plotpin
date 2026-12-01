@@ -7,7 +7,7 @@ function catalogValidate(r){
   if(!Array.isArray(r.items)||!r.items.length)throw Error(L('items 须非空'));
   if(r.items.length>2000)throw Error(L('型号数超过上限 2000'));
   const seen=new Set(),items=r.items.map((it,i)=>{
-    const at='第'+(i+1)+'项';
+    const at=L('第{n}项',{n:i+1});
     if(!it||typeof it!=='object')throw Error(at+L('非对象'));
     const vendor=String(it.vendor??'').trim(),model=String(it.model??'').trim(),price=Number(it.price),params=it.params;
     if(!vendor||!model)throw Error(at+L('厂商/型号缺'));

@@ -1053,7 +1053,7 @@ function finishDraft(){
         style:{color:draft.subtype==='ruler'?'#0d9488':'#111827'}});
       /* 引线标注：文字即对象内容，默认占位可在属性面板直接改 */
       if(draft.subtype==='leader') o.text=L('标注文字');
-      o.name=(draft.subtype==='ruler'?'测':'D')+String(state.objects.length+1).padStart(4,'0');
+      o.name=(draft.subtype==='ruler'?L('测'):'D')+String(state.objects.length+1).padStart(4,'0');
       state.objects.push(o); selectedIds.clear(); selectedIds.add(o.id);
       commitChange(draft.subtype==='ruler'?'已添加测距':'已添加尺寸标注'); switchTab('props');
     }else toast('点数不足','warn');
@@ -1266,7 +1266,7 @@ async function finishAffine(){
   if(bg.kind!=='image'){ affinePairs=[]; setTool('select'); return; }
   if(affinePairs.length<2){ toast('仿射校准至少需要 2 个对应点','warn'); return; }
   let sol;
-  try{ sol=solveImageAffine(affinePairs); }catch(err){ toast(err.message||'校准点退化（共线/重合），无法求解','error'); return; }
+  try{ sol=solveImageAffine(affinePairs); }catch(err){ toast(err.message||L('校准点退化（共线/重合），无法求解'),'error'); return; }
   pushHistory();
   const tNew=sol.T, tOld=imageTransformOf(bg);
   /* M = 新(像素→世界) ∘ 旧(世界→像素)：把既有对象/场地从旧世界坐标搬到新世界坐标，

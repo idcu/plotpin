@@ -10,22 +10,22 @@ function renderNodeEditor(o, opts){
   const points=opts.points||(o&&o.points)||[];
   const canEdit=opts.canEdit===undefined?isPolylineEditable(o):!!opts.canEdit;
   const min=opts.min===undefined?(canEdit?lineMinNodes(o):0):opts.min;
-  const nodeLabel=opts.nodeLabel||'节点';
+  const nodeLabel=opts.nodeLabel||L('节点');
   const n=points.length;
   const rows=points.map((p,i)=>`
     <div class="node-row" data-node-row="${i}" ${canEdit?'':''}>
       ${canEdit?`<span class="node-grip" draggable="true" data-node-grip="${i}" title="${esc(L('拖拽调整节点顺序'))}">⠿</span>`:'<span class="node-idx">#</span>'}
       <span class="node-idx">${i+1}</span>
-      <input type="number" step="0.1" title="${esc(L(nodeLabel+' X（米，可为负）'))}" data-node-axis="x" data-node-index="${i}" value="${fmt(p[0])}">
-      <input type="number" step="0.1" title="${esc(L(nodeLabel+' Y（米，可为负）'))}" data-node-axis="y" data-node-index="${i}" value="${fmt(p[1])}">
-      ${canEdit?`<button type="button" class="icon-btn" data-node-up="${i}" title="${esc(L('上移'+nodeLabel))}" aria-label="${esc(L('上移'+nodeLabel))}" ${i===0?'disabled':''}>↑</button>
-      <button type="button" class="icon-btn" data-node-down="${i}" title="${esc(L('下移'+nodeLabel))}" aria-label="${esc(L('下移'+nodeLabel))}" ${i===n-1?'disabled':''}>↓</button>
-      <button type="button" class="icon-btn" data-node-add="${i}" title="${esc(L('在此'+nodeLabel+'后插入一个'+nodeLabel))}" aria-label="${esc(L('在此'+nodeLabel+'后插入一个'+nodeLabel))}">＋</button>
-      <button type="button" class="icon-btn danger" data-node-del="${i}" title="${esc(L('删除该'+nodeLabel))}" aria-label="${esc(L('删除该'+nodeLabel))}" ${n<=min?'disabled':''}>×</button>`:''}
+      <input type="number" step="0.1" title="${esc(L(nodeLabel)+' '+L('X（米，可为负）'))}" data-node-axis="x" data-node-index="${i}" value="${fmt(p[0])}">
+      <input type="number" step="0.1" title="${esc(L(nodeLabel)+' '+L('Y（米，可为负）'))}" data-node-axis="y" data-node-index="${i}" value="${fmt(p[1])}">
+      ${canEdit?`<button type="button" class="icon-btn" data-node-up="${i}" title="${esc(L('上移{n}',{n:L(nodeLabel)}))}" aria-label="${esc(L('上移{n}',{n:L(nodeLabel)}))}" ${i===0?'disabled':''}>↑</button>
+      <button type="button" class="icon-btn" data-node-down="${i}" title="${esc(L('下移{n}',{n:L(nodeLabel)}))}" aria-label="${esc(L('下移{n}',{n:L(nodeLabel)}))}" ${i===n-1?'disabled':''}>↓</button>
+      <button type="button" class="icon-btn" data-node-add="${i}" title="${esc(L('在此{n}后插入一个{n}',{n:L(nodeLabel)}))}" aria-label="${esc(L('在此{n}后插入一个{n}',{n:L(nodeLabel)}))}">＋</button>
+      <button type="button" class="icon-btn danger" data-node-del="${i}" title="${esc(L('删除该{n}',{n:L(nodeLabel)}))}" aria-label="${esc(L('删除该{n}',{n:L(nodeLabel)}))}" ${n<=min?'disabled':''}>×</button>`:''}
     </div>`).join('');
-  const shapeName=opts.shapeName||(o&&o.kind==='dimension'?'测距链':(o&&o.closed?'闭合区域':'开放折线'));
+  const shapeName=opts.shapeName||(o&&o.kind==='dimension'?L('测距链'):(o&&o.closed?L('闭合区域'):L('开放折线')));
   const hint=opts.hint
-    ? `<div class="hint-text">${esc(L('共'))} ${n} ${esc(L(opts.hintUnit||'点'))}（${esc(L(shapeName))} ${esc(L('至少'))} ${min} ${esc(L(opts.hintUnit||'点'))}）；${esc(L(opts.hint))}</div>`
+    ? `<div class="hint-text">${esc(L('共'))} ${n} ${esc(L(opts.hintUnit||L('点')))}（${esc(L(shapeName))} ${esc(L('至少'))} ${min} ${esc(L(opts.hintUnit||L('点')))}）；${esc(L(opts.hint))}</div>`
     : canEdit
       ? `<div class="hint-text">${esc(L('共'))} ${n} ${esc(L('点'))}（${esc(L(shapeName))} ${esc(L('至少'))} ${min} ${esc(L('点'))}）；${esc(L(TX_NODETIP))}</div>`
       : `<div class="hint-text">${esc(L('共'))} ${n} ${esc(L('点'))}；${esc(L('可在画布上拖节点手柄调整位置'))}</div>`;
@@ -86,7 +86,7 @@ function annotToggleGroupHTML(items, opts){
   items=items||[];
   if(!items.length) return '';
   const attr=(opts&&opts.attr)||'data-annot';
-  const heading=(opts&&opts.heading)||'图上标注';
+  const heading=(opts&&opts.heading)||L('图上标注');
   const chks=items.map(it=>{
     const label=L(it.label);
     return `<label class="annot-chk" title="${esc(L('在图上显示'))} ${esc(label)}"><input type="checkbox" ${attr}="${esc(it.key)}" ${it.checked?'checked':''} ${it.disabled?'disabled':''}> ${esc(label)}</label>`;
@@ -118,13 +118,13 @@ function siteAnnotToggleKeys(site){
   const hasBase=(t==='rect'||t===PARA||t===CIR||t===ELL||t===SEC);
   const hasRadius=(t===CIR||t===ELL||t===SEC);
   return [
-    ['siteNodes','节点坐标',hasPts],
-    ['siteSegLen','段长',hasPts],
+    ['siteNodes',L('节点坐标'),hasPts],
+    ['siteSegLen',L('段长'),hasPts],
     ['siteAngles',L('角度'),hasPts],
-    ['siteBase','基点坐标',hasBase],
-    ['siteRadius','半径',hasRadius],
-    ['siteArea','面积',true],
-    ['sitePerimeter','周长',true]
+    ['siteBase',L('基点坐标'),hasBase],
+    ['siteRadius',L('半径'),hasRadius],
+    ['siteArea',L('面积'),true],
+    ['sitePerimeter',L('周长'),true]
   ].filter(x=>x[2]).map(x=>[x[0],x[1]]);
 }
 function renderSiteAnnotToggles(site){
@@ -144,7 +144,7 @@ function renderSiteAnnotToggles(site){
 function sitePropsHTML(site, mode){
   site=site===undefined?state.site:site;
   const tool=mode==='tool';
-  const heading=tool?'场地节点':'场地属性';
+  const heading=tool?L('场地节点'):L('场地属性');
   if(!site) return `<div class="section"><h3>${esc(L(heading))}</h3><div class="prop-empty">${esc(L('尚未设置矢量场地，请点顶部「底图/场地」绘制矩形/圆形/椭圆/扇形/平行四边形/多边形场地。'))}</div></div>`;
   /* 兼容旧调用：显式传入旧图片底图对象时仍给出图片属性 */
   if(site.kind==='image') return imagePropsHTML(site, heading);
@@ -158,25 +158,25 @@ function sitePropsHTML(site, mode){
     const pts=sh.points||[];
     /* 与折线/闭合区域共用节点编辑器：同一套 data-node-* DOM 与增删/排序/坐标输入契约 */
     params=renderNodeEditor({kind:'site',closed:true,points:pts},{
-      points:pts, canEdit:!locked, min:3, nodeLabel:'顶点', hintUnit:'个顶点',
-      shapeName:'场地多边形', hint:'画布上双击边插入顶点、双击顶点删除'
+      points:pts, canEdit:!locked, min:3, nodeLabel:L('顶点'), hintUnit:L('个顶点'),
+      shapeName:L('场地多边形'), hint:L('画布上双击边插入顶点、双击顶点删除')
     });
   }else if(sh.type===CIR){
-    params=`${row('圆心 X',num('cx',fv(sh.cx)))}${row('圆心 Y',num('cy',fv(sh.cy)))}${row('半径 (m)',num('r',fv(sh.r,50)))}`;
+    params=`${row(L('圆心 X'),num('cx',fv(sh.cx)))}${row(L('圆心 Y'),num('cy',fv(sh.cy)))}${row(L('半径 (m)'),num('r',fv(sh.r,50)))}`;
   }else if(sh.type===ELL){
-    params=`${row('中心 X',num('cx',fv(sh.cx)))}${row('中心 Y',num('cy',fv(sh.cy)))}
-      ${row('半径X (m)',num('rx',fv(sh.rx,50)))}${row('半径Y (m)',num('ry',fv(sh.ry,35)))}
-      ${row('旋转角',num('angle',Math.round(Number(sh.angle)||0),1))}`;
+    params=`${row(L('中心 X'),num('cx',fv(sh.cx)))}${row(L('中心 Y'),num('cy',fv(sh.cy)))}
+      ${row(L('半径X (m)'),num('rx',fv(sh.rx,50)))}${row(L('半径Y (m)'),num('ry',fv(sh.ry,35)))}
+      ${row(L('旋转角'),num('angle',Math.round(Number(sh.angle)||0),1))}`;
   }else if(sh.type===SEC){
-    params=`${row('圆心 X',num('cx',fv(sh.cx)))}${row('圆心 Y',num('cy',fv(sh.cy)))}${row('半径 (m)',num('r',fv(sh.r,50)))}
-      ${row('起始角',num('a0',Math.round(Number(sh.a0)||0),1))}${row('张角 (0–360)',num('sweep',Math.round(sectorSweep(sh)),1))}`;
+    params=`${row(L('圆心 X'),num('cx',fv(sh.cx)))}${row(L('圆心 Y'),num('cy',fv(sh.cy)))}${row(L('半径 (m)'),num('r',fv(sh.r,50)))}
+      ${row(L('起始角'),num('a0',Math.round(Number(sh.a0)||0),1))}${row(L('张角 (0–360)'),num('sweep',Math.round(sectorSweep(sh)),1))}`;
   }else if(sh.type===PARA){
-    params=`${row('基点 X',num('x',fv(sh.x)))}${row('基点 Y',num('y',fv(sh.y)))}
-      ${row('宽度 (m)',num('w',fv(sh.w,100)))}${row('高度 (m)',num('h',fv(sh.h,70)))}
-      ${row('倾角 (°)',num('skew',Math.round(Number(sh.skew)||0),1))}`;
+    params=`${row(L('基点 X'),num('x',fv(sh.x)))}${row(L('基点 Y'),num('y',fv(sh.y)))}
+      ${row(L('宽度 (m)'),num('w',fv(sh.w,100)))}${row(L('高度 (m)'),num('h',fv(sh.h,70)))}
+      ${row(L('倾角 (°)'),num('skew',Math.round(Number(sh.skew)||0),1))}`;
   }else{
-    params=`${row('基点 X',num('x',fv(sh.x)))}${row('基点 Y',num('y',fv(sh.y)))}
-      ${row('宽度 (m)',num('w',fv(sh.w,100)))}${row('高度 (m)',num('h',fv(sh.h,70)))}`;
+    params=`${row(L('基点 X'),num('x',fv(sh.x)))}${row(L('基点 Y'),num('y',fv(sh.y)))}
+      ${row(L('宽度 (m)'),num('w',fv(sh.w,100)))}${row(L('高度 (m)'),num('h',fv(sh.h,70)))}`;
   }
   const ap=siteAreaPerimeter(site);
   const siteMeta=`<div class="form-grid">
@@ -364,55 +364,55 @@ function renderProps(){
   let specific='';
   if(o.kind==='rect'){
     const stt=areaShapeType(o), sh=o.shape||{};
-    const shapeSel=`<select data-field="shapeType">${AREA_SHAPE_TYPES.map(x=>`<option value="${x}" ${x===stt?'selected':''}>${esc(L(({rect:'矩形',circle:'圆形',ellipse:'椭圆',sector:'扇形（饼形）',parallelogram:'平行四边形'})[x]))}</option>`).join('')}</select>`;
+    const shapeSel=`<select data-field="shapeType">${AREA_SHAPE_TYPES.map(x=>`<option value="${x}" ${x===stt?'selected':''}>${esc(L(({rect:L('矩形'),circle:L('圆形'),ellipse:L('椭圆'),sector:L('扇形（饼形）'),parallelogram:L('平行四边形')})[x]))}</option>`).join('')}</select>`;
     /* 基点即渲染/命中/拖拽共用的锚点 (o.x,o.y)：矩形/平行四边形=基点(左下角，旋转中心)，圆/椭圆/扇形=圆心 */
-    const baseName=({rect:'基点',circle:'圆心',ellipse:'中心',sector:'圆心',parallelogram:'基点'})[stt];
+    const baseName=({rect:L('基点'),circle:L('圆心'),ellipse:L('中心'),sector:L('圆心'),parallelogram:L('基点')})[stt];
     const baseRows=`${row(baseName+' X',num('x',fmt(o.x)))}${row(baseName+' Y',num('y',fmt(o.y)))}`;
     let params='';
     if(stt==='rect'||stt===PARA){
       params=`${baseRows}
-        ${row('宽度',num('width',fmt(o.width)))}${row('高度',num('height',fmt(o.height)))}
-        ${row('旋转角',num('angle',Math.round(o.angle),1))}
-        ${stt===PARA?row('倾角 (°)',num('shapeSkew',Math.round(parallelogramSkew(sh)),1)):''}`;
+        ${row(L('宽度'),num('width',fmt(o.width)))}${row(L('高度'),num('height',fmt(o.height)))}
+        ${row(L('旋转角'),num('angle',Math.round(o.angle),1))}
+        ${stt===PARA?row(L('倾角 (°)'),num('shapeSkew',Math.round(parallelogramSkew(sh)),1)):''}`;
     }else if(stt===CIR){
-      params=`${baseRows}${row('半径 (m)',num('shapeR',fmt(sh.r)))}`;
+      params=`${baseRows}${row(L('半径 (m)'),num('shapeR',fmt(sh.r)))}`;
     }else if(stt===ELL){
-      params=`${baseRows}${row('半径X (m)',num('shapeRx',fmt(sh.rx)))}${row('半径Y (m)',num('shapeRy',fmt(sh.ry)))}
-        ${row('旋转角',num('angle',Math.round(o.angle),1))}`;
+      params=`${baseRows}${row(L('半径X (m)'),num('shapeRx',fmt(sh.rx)))}${row(L('半径Y (m)'),num('shapeRy',fmt(sh.ry)))}
+        ${row(L('旋转角'),num('angle',Math.round(o.angle),1))}`;
     }else{
-      params=`${baseRows}${row('半径 (m)',num('shapeR',fmt(sh.r)))}
-        ${row('起始角',num('shapeA0',Math.round(Number(sh.a0)||0),1))}
-        ${row('张角 (0–360)',num('shapeSweep',Math.round(sectorSweep(sh)),1))}`;
+      params=`${baseRows}${row(L('半径 (m)'),num('shapeR',fmt(sh.r)))}
+        ${row(L('起始角'),num('shapeA0',Math.round(Number(sh.a0)||0),1))}
+        ${row(L('张角 (0–360)'),num('shapeSweep',Math.round(sectorSweep(sh)),1))}`;
     }
     specific=`
-      ${row('形状',shapeSel)}${params}
-      ${row('面积',`<b>${fmt(shapeArea(o))}</b> ㎡`)}${row('周长',`<b>${fmt(shapePerimeter(o))}</b> m`)}
-      ${row('填充色',`<input type="color" data-style="color" value="${esc(o.style.color||t.color)}"> <label style="display:inline"><input type="checkbox" data-style="noFill" ${styleVal(o,'fillAlpha',.15)==0?'checked':''}>${esc(L('透明'))}</label>`)}
-      ${row('透明度',`<input type="range" min="0" max="1" step=".01" data-style="fillAlpha" value="${styleVal(o,'fillAlpha',.15)}">`)}
-      ${row('线宽',`<input type="number" step=".01" data-style="strokeWidth" value="${fmt(styleVal(o,'strokeWidth',.1))}">`)}
+      ${row(L('形状'),shapeSel)}${params}
+      ${row(L('面积'),`<b>${fmt(shapeArea(o))}</b> ㎡`)}${row(L('周长'),`<b>${fmt(shapePerimeter(o))}</b> m`)}
+      ${row(L('填充色'),`<input type="color" data-style="color" value="${esc(o.style.color||t.color)}"> <label style="display:inline"><input type="checkbox" data-style="noFill" ${styleVal(o,'fillAlpha',.15)==0?'checked':''}>${esc(L('透明'))}</label>`)}
+      ${row(L('透明度'),`<input type="range" min="0" max="1" step=".01" data-style="fillAlpha" value="${styleVal(o,'fillAlpha',.15)}">`)}
+      ${row(L('线宽'),`<input type="number" step=".01" data-style="strokeWidth" value="${fmt(styleVal(o,'strokeWidth',.1))}">`)}
       ${renderAnnotToggles(o)}
       <div class="hint-text span2" style="grid-column:1/-1">${esc(L(stt==='rect'||stt===PARA?TX_PARA:TX_CENTERTIP))}${esc(L(TX_ACOORD))}</div>`;
   }else if(o.kind==='arc'){
     /* 描边圆弧：只有圆心/半径/起止角；没有宽高与旋转角，也没有面积与填充 */
     const sh=o.shape||{};
     specific=`
-      ${row('圆心 X',num('x',fmt(o.x)))}${row('圆心 Y',num('y',fmt(o.y)))}
-      ${row('半径 (m)',num('shapeR',fmt(sh.r)))}
-      ${row('起始角',num('shapeA0',fmt(Number(sh.a0)||0),1))}
-      ${row('张角 (0–360)',num('shapeSweep',fmt(Math.round(arcSweep(sh)*10)/10),.1))}
-      ${row('弧长',`<b>${fmt(objectLength(o))}</b> m`)}
-      ${row('颜色',`<input type="color" data-style="color" value="${esc(o.style.color||t.color)}">`)}
-      ${row('线宽',`<input type="number" step=".01" data-style="strokeWidth" value="${fmt(styleVal(o,'strokeWidth',.1))}">`)}
+      ${row(L('圆心 X'),num('x',fmt(o.x)))}${row(L('圆心 Y'),num('y',fmt(o.y)))}
+      ${row(L('半径 (m)'),num('shapeR',fmt(sh.r)))}
+      ${row(L('起始角'),num('shapeA0',fmt(Number(sh.a0)||0),1))}
+      ${row(L('张角 (0–360)'),num('shapeSweep',fmt(Math.round(arcSweep(sh)*10)/10),.1))}
+      ${row(L('弧长'),`<b>${fmt(objectLength(o))}</b> m`)}
+      ${row(L('颜色'),`<input type="color" data-style="color" value="${esc(o.style.color||t.color)}">`)}
+      ${row(L('线宽'),`<input type="number" step=".01" data-style="strokeWidth" value="${fmt(styleVal(o,'strokeWidth',.1))}">`)}
       ${renderAnnotToggles(o)}
       <div class="hint-text span2" style="grid-column:1/-1">${esc(L('圆弧是描边几何：不参与面积与覆盖率，参与弧长统计与规则近似；张角上限 359.9°，整圆请用「矩形/区域」的圆形。'))}</div>`;
   }else if(o.kind==='line'||o.kind==='dimension'){
     specific=`
-      ${o.kind==='line'?row('闭合',`<input type="checkbox" data-field="closed" ${o.closed?'checked':''}>`):''}
-      ${o.kind==='dimension'&&o.subtype==='leader'?row('文字',`<input type="text" data-field="text" value="${esc(o.text||'')}">`):''}
-      ${row('颜色',`<input type="color" data-style="color" value="${esc(o.style.color||(o.kind==='dimension'?'#111827':t.color))}">`)}
-      ${o.kind==='line'?row('线宽',`<input type="number" step=".01" data-style="strokeWidth" value="${fmt(styleVal(o,'strokeWidth',.1))}">`):''}
-      ${o.closed?row('面积',`<b>${fmt(polygonArea(o.points))}</b> ㎡`):''}
-      ${o.closed?row('周长',`<b>${fmt(objectLength(o))}</b> m${esc(L('（含闭合边）'))}`):''}
+      ${o.kind==='line'?row(L('闭合'),`<input type="checkbox" data-field="closed" ${o.closed?'checked':''}>`):''}
+      ${o.kind==='dimension'&&o.subtype==='leader'?row(L('文字'),`<input type="text" data-field="text" value="${esc(o.text||'')}">`):''}
+      ${row(L('颜色'),`<input type="color" data-style="color" value="${esc(o.style.color||(o.kind==='dimension'?'#111827':t.color))}">`)}
+      ${o.kind==='line'?row(L('线宽'),`<input type="number" step=".01" data-style="strokeWidth" value="${fmt(styleVal(o,'strokeWidth',.1))}">`):''}
+      ${o.closed?row(L('面积'),`<b>${fmt(polygonArea(o.points))}</b> ㎡`):''}
+      ${o.closed?row(L('周长'),`<b>${fmt(objectLength(o))}</b> m${esc(L('（含闭合边）'))}`):''}
       ${renderAnnotToggles(o)}
       <label class="span2">${esc(L('节点'))}</label>${renderNodeEditor(o)}`;
   }else if(o.kind==='point'){
@@ -421,8 +421,8 @@ function renderProps(){
     const canScale=psh!=='none'||isSymbol;
     /* DORI 输入：仅扇形/圆（有水平张角语义）显示；缺省不影响旧工程 */
     const doriInputs=(psh===SEC||psh===CIR)
-      ?row('水平像素',`<input type="number" min="0" step="1" data-field="propCamResPx" value="${Number(o.props.camResPx)||''}">`)
-        +row('水平张角 (°)',`<input type="number" min="1" max="179" step="1" data-field="propCamFov" value="${Number(o.props.camFov)||''}" placeholder="${psh===SEC?String(t.fov||90):'90'}">`)
+      ?row(L('水平像素'),`<input type="number" min="0" step="1" data-field="propCamResPx" value="${Number(o.props.camResPx)||''}">`)
+        +row(L('水平张角 (°)'),`<input type="number" min="1" max="179" step="1" data-field="propCamFov" value="${Number(o.props.camFov)||''}" placeholder="${psh===SEC?String(t.fov||90):'90'}">`)
       :'';
     /* T-14 片2：目录命中时按焦距/传感器换算水平张角；无对象级 camFov 且目录无法换算时标「估算」 */
     const catFov=cameraCatalogFov(cameraCatalogItemOf(o));
@@ -436,28 +436,28 @@ function renderProps(){
     const vendors=Array.from(new Set(ci.map(it=>it.vendor)));
     const catList=ci.length?`<datalist id="catModels">${ci.map(it=>`<option value="${esc(it.model)}">`).join('')}</datalist><datalist id="catVendors">${vendors.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`:'';
     const amb=ci.length&&!o.props.vendor&&o.props.model&&ci.filter(it=>it.model===o.props.model).length>1;
-    specific=`${row('X 坐标',num('x',fmt(o.x)))}${row('Y 坐标',num('y',fmt(o.y)))}${row('朝向角',num('angle',Math.round(o.angle),1))}
-      ${row('厂商',txt('propVendor',o.props.vendor,ci.length?' list="catVendors"':''))}${row('型号',txt('propModel',o.props.model,ci.length?' list="catModels"':''))}${row('数量',num('propQty',o.props.qty===undefined?1:o.props.qty,1))}${catList}
+    specific=`${row(L('X 坐标'),num('x',fmt(o.x)))}${row(L('Y 坐标'),num('y',fmt(o.y)))}${row(L('朝向角'),num('angle',Math.round(o.angle),1))}
+      ${row(L('厂商'),txt('propVendor',o.props.vendor,ci.length?' list="catVendors"':''))}${row(L('型号'),txt('propModel',o.props.model,ci.length?' list="catModels"':''))}${row(L('数量'),num('propQty',o.props.qty===undefined?1:o.props.qty,1))}${catList}
       ${amb?`<div class="hint-text span2" style="grid-column:1/-1">${esc(L('该型号在多厂商重名，请填写厂商后计价'))}</div>`:''}
-      ${row('安装高度 (m)',num('propMountHeight',o.props.mountHeight===undefined?'':o.props.mountHeight))}
-      ${row('IP',txt('propIp',o.props.ip))}${row('责任人',txt('propOwner',o.props.owner))}
-      ${row('照片',`<input type="file" accept="image/*" data-photo-input><button type="button" class="icon-btn danger" data-photo-clear title="${esc(L('移除照片'))}" ${o.props.photoId?'':'disabled'}>×</button>`)}
+      ${row(L('安装高度 (m)'),num('propMountHeight',o.props.mountHeight===undefined?'':o.props.mountHeight))}
+      ${row('IP',txt('propIp',o.props.ip))}${row(L('责任人'),txt('propOwner',o.props.owner))}
+      ${row(L('照片'),`<input type="file" accept="image/*" data-photo-input><button type="button" class="icon-btn danger" data-photo-clear title="${esc(L('移除照片'))}" ${o.props.photoId?'':'disabled'}>×</button>`)}
       ${o.props.photoId?`<div class="span2" style="grid-column:1/-1"><img data-photo-img="${esc(o.props.photoId)}" alt="${esc(L('设备照片'))}" style="max-width:100%;max-height:160px;border-radius:4px;border:1px solid #334155"></div>`:''}
-      ${row('图标大小',`<input type="range" min=".5" max="3" step=".05" data-field="iconSize" value="${Number(o.iconSize)||1}"><span class="hint-text">${(Number(o.iconSize)||1).toFixed(2)}×（${esc(L('顶栏还有全局点大小'))}）</span>`)}
-      ${canScale?row('物理尺寸(m)',`<input type="number" min="0" step=".1" data-field="phys" value="${fmt(o.phys||0)}">`):''}
+      ${row(L('图标大小'),`<input type="range" min=".5" max="3" step=".05" data-field="iconSize" value="${Number(o.iconSize)||1}"><span class="hint-text">${(Number(o.iconSize)||1).toFixed(2)}×（${esc(L('顶栏还有全局点大小'))}）</span>`)}
+      ${canScale?row(L('物理尺寸(m)'),`<input type="number" min="0" step=".1" data-field="phys" value="${fmt(o.phys||0)}">`):''}
       ${doriInputs}${fovHint}${physHint}
       ${renderAnnotToggles(o)}`;
   }else if(o.kind==='text'){
-    specific=`${row('文字',`<input type="text" data-field="text" value="${esc(o.text||'')}">`)}
-      ${row('X 坐标',num('x',fmt(o.x)))}${row('Y 坐标',num('y',fmt(o.y)))}
-      ${row('字高(m)',num('height',fmt(o.height),.05))}${row('旋转角',num('angle',Math.round(o.angle),1))}
-      ${row('颜色',`<input type="color" data-style="color" value="${esc(o.style.color||t.color)}">`)}`;
+    specific=`${row(L('文字'),`<input type="text" data-field="text" value="${esc(o.text||'')}">`)}
+      ${row(L('X 坐标'),num('x',fmt(o.x)))}${row(L('Y 坐标'),num('y',fmt(o.y)))}
+      ${row(L('字高(m)'),num('height',fmt(o.height),.05))}${row(L('旋转角'),num('angle',Math.round(o.angle),1))}
+      ${row(L('颜色'),`<input type="color" data-style="color" value="${esc(o.style.color||t.color)}">`)}`;
   }
   const props=Object.entries(o.props||{}).map(([k,v],i)=>`<div class="custom-prop"><input value="${esc(k)}" data-prop-key="${i}"><input value="${esc(v)}" data-prop-val="${i}"><button class="icon-btn" data-prop-del="${i}" aria-label="${esc(L('删除'))}">×</button></div>`).join('');
   box.innerHTML=`
     <div class="section"><h3>${esc(L('对象属性'))} <span class="hint-text">${esc(o.name)}</span></h3>
       <div class="form-grid">
-        ${row('编号',txt('name',o.name))}${row('类型',typeSel)}${row('图层',layerSel)}${specific}
+        ${row(L('编号'),txt('name',o.name))}${row(L('类型'),typeSel)}${row(L('图层'),layerSel)}${specific}
       </div>
       <div class="form-actions">
         <button class="mini" data-action="duplicate">${esc(L('复制'))}</button>

@@ -4,7 +4,7 @@ let cameraCatalogLoadError='';
 /* 严格数值判据：只接受 JSON number，字符串/布尔/null 一律判红（数据包口径不猜类型） */
 function cameraNum(v,lo,hi){return typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi}
 /* 判据码统一走一处中文文案：避免为每条数据错误新增未字典化的中文 UI 文案（i18n 棘轮只降不升） */
-function camFail(at,code){throw Error((at?at+': ':'')+'数据非法（'+code+'）')}
+function camFail(at,code){throw Error((at?at+': ':'')+L('数据非法（{code}）',{code}))}
 function cameraCatalogValidate(r){
   if(!r||typeof r!=='object'||Array.isArray(r))camFail('','root');
   if(r.schema!==CAMERA_CATALOG_SCHEMA)camFail('','schema='+CAMERA_CATALOG_SCHEMA);

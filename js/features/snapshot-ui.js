@@ -1,5 +1,6 @@
 /* snapshot-ui.js —— 版本快照管理、A/B 差异对比与叠加开关 */
-const DIFF_CATEGORY_LABELS=Object.freeze({added:'新增',removed:'删除',modified:'属性修改',moved:'移动',floorChanged:'换楼层',typeChanged:'类型变更'});
+/* 语言可在运行时切换：标签表按调用求值，模块级常量会在切换后残留旧语言 */
+const DIFF_CATEGORY_LABELS=()=>Object.freeze({added:L('新增'),removed:L('删除'),modified:L('属性修改'),moved:L('移动'),floorChanged:L('换楼层'),typeChanged:L('类型变更')});
 function snapSizeText(bytes){
   const n=Number(bytes)||0;
   if(n<1024) return n+' B';
@@ -52,7 +53,7 @@ async function openSnapshotManager(pid,pname){
      </div>
      ${compare}
      <div class="proj-list" style="max-height:360px;overflow:auto">${rows}</div>
-     <p class="hint-text">${esc(L('快照使用独立命名空间 snap:<工程>:<快照>，不影响工程主记录与资产回收；删除快照不改动当前工程。'))}<br>
+     <p class="hint-text">${esc(L('快照使用独立命名空间 {ns}，不影响工程主记录与资产回收；删除快照不改动当前工程。',{ns:'snap:<工程>:<快照>'}))}<br>
        ${esc(L('每个快照保存对象、楼层、场地、底图引用与校准参数；照片/底图只存引用。'))}<br>
        ${esc(limitText)}</p>`,
     [{text:L('关闭'),click:closeModal}]);
@@ -105,14 +106,14 @@ async function openSnapshotCompare(pid,aId,bId,pname){
   try{ [a,b]=await Promise.all([getSnapshot(pid,aId),getSnapshot(pid,bId)]); }catch(e){}
   if(!a||!a.data||!b||!b.data){ toast(L('快照读取失败或已损坏'),'error'); return; }
   const diff=diffSnapshots(a.data,b.data);
-  const counts=Object.keys(DIFF_CATEGORY_LABELS).map(k=>
-    `<span style="color:${DIFF_OVERLAY_COLORS[k]};font-weight:600">${esc(L(DIFF_CATEGORY_LABELS[k]))} ${diff.counts[k]}</span>`).join('　')
+  const counts=Object.keys(DIFF_CATEGORY_LABELS()).map(k=>
+    `<span style="color:${DIFF_OVERLAY_COLORS[k]};font-weight:600">${esc(L(DIFF_CATEGORY_LABELS()[k]))} ${diff.counts[k]}</span>`).join('　')
     +`　<span style="color:#475569">${esc(L('未变'))} ${diff.unchanged}</span>`;
   const shown=diff.items.slice(0,DIFF_ITEM_MAX);
   const items=shown.map(it=>{
     const color=DIFF_OVERLAY_COLORS[it.category]||'#f59e0b';
     return `<div class="proj-row" style="align-items:flex-start">
-      <div class="proj-info"><b><span style="color:${color}">●</span> ${esc(L(DIFF_CATEGORY_LABELS[it.category]||it.category))} · ${esc(it.name||it.id)}</b>
+      <div class="proj-info"><b><span style="color:${color}">●</span> ${esc(L(DIFF_CATEGORY_LABELS()[it.category]||it.category))} · ${esc(it.name||it.id)}</b>
         <span class="hint-text">${esc(it.id)}${it.floorName?' · '+esc(it.floorName):''}</span>
         <span class="hint-text">${esc(snapDiffFieldText(it))}</span></div>
     </div>`;

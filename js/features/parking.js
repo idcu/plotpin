@@ -62,15 +62,15 @@ function parkingLayout(cfg){
 }
 
 function parkingWarningText(code){
-  return L(({
-    invalid:'尺寸无效，请填写正数',
-    aisleTooSmall:'通道净宽不足 2.5 m，无法生成停车位',
-    aisleNarrow:'通道净宽偏小（建议 5.5–6.0 m）',
-    stallWidthSmall:'车位宽度偏小（建议 ≥ 2.4 m）',
-    stallDepthSmall:'车位深度偏小（建议 ≥ 5.0 m）',
-    marginSmall:'场地边距偏小（建议 ≥ 0.3 m）',
-    siteTooSmall:'当前场地不足以排下完整车位与通道'
-  })[code]||code);
+  return ({
+    invalid:L('尺寸无效，请填写正数'),
+    aisleTooSmall:L('通道净宽不足 2.5 m，无法生成停车位'),
+    aisleNarrow:L('通道净宽偏小（建议 5.5–6.0 m）'),
+    stallWidthSmall:L('车位宽度偏小（建议 ≥ 2.4 m）'),
+    stallDepthSmall:L('车位深度偏小（建议 ≥ 5.0 m）'),
+    marginSmall:L('场地边距偏小（建议 ≥ 0.3 m）'),
+    siteTooSmall:L('当前场地不足以排下完整车位与通道')
+  })[code]||code;
 }
 
 function parkingOptionsFromInputs(){
@@ -106,8 +106,7 @@ function parkingPreviewHTML(res){
 
 function openParkingPlanner(){
   const site=parkingSite();
-  const T=L;
-  openModal(T('停车规划'),
+  openModal(L('停车规划'),
     `<div class="hint-text" style="margin-bottom:8px">${esc(L('当前场地：'))}${fmt(site.w)} × ${fmt(site.h)} m ｜ ${esc(L('自动排布双面垂直车位；通道两侧共用，靠背车位连续排布。'))}</div>
      <div class="form-grid">
        <label>${esc(L('车位宽度 (m)'))}</label><input id="parkingStallW" type="number" min="1.8" step="0.1" value="2.5">

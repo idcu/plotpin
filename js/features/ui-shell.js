@@ -144,7 +144,7 @@ function bindPluginPanel(){
   Array.from(panel.querySelectorAll('[data-plugin-unload]')).forEach(b=>{
     b.onclick=()=>{
       const id=b.getAttribute('data-plugin-unload');
-      if(!confirm('卸载插件 '+id+' ？')) return;
+      if(!confirm(L('卸载插件 {plugin} ？',{plugin:id}))) return;
       PlotPin.unloadPlugin(id); toast('插件已卸载：'+id); refresh();
     };
   });
@@ -330,7 +330,7 @@ function openDemoProject(){
 let rescueText;
 function showLoadAuditBanner(result){
   const pending=!!(result&&result.source==='collabPending');
-  const srcLabel=pending?'协作待发':(result&&result.source==='rescue'?'救援副本':(result&&result.source==='localStorage'?'本地备份':''));
+  const srcLabel=pending?L('协作待发'):(result&&result.source==='rescue'?L('救援副本'):(result&&result.source==='localStorage'?L('本地备份'):''));
   const fallback=pending?L('已恢复离线协作待发的最新改动；重连后会补发')
     :(result.fallback?(srcLabel?L('已从{src}恢复',{src:srcLabel}):L('已从本地备份恢复')):'');
   const newer=(!pending&&result.newerThanIdb?L('已采用较新草稿，原自动保存仍在本地'):'');
@@ -343,8 +343,8 @@ function showLoadAuditBanner(result){
   const bar=document.createElement('div');
   bar.id='loadBanner'; bar.className='load-banner '+(err?'error':'warn');
   bar.innerHTML='<span>'+esc(text)+'</span>'+(rescueText
-    ?'<button id="loadRescueBtn">导出救援 JSON</button>'
-    :'<button id="loadBannerClose">关闭</button>');
+    ?`<button id="loadRescueBtn">${esc(L('导出救援 JSON'))}</button>`
+    :`<button id="loadBannerClose">${esc(L('关闭'))}</button>`);
   document.body.insertBefore(bar,document.body.firstChild);
   bar.querySelector('button').addEventListener('click',()=>{
     if(rescueText) downloadBlob(new Blob([rescueText],{type:'application/json'}),'plotpin-rescue-'+Date.now()+'.json');
@@ -392,23 +392,24 @@ function showLeaseConflictBanner(info){
   const t=info&&info.lastBeat?new Date(info.lastBeat).toLocaleTimeString('zh-CN',{hour12:false}):'';
   bar.querySelector('span').textContent=L('另一标签页正在编辑（最后心跳 {time}）',{time:t});
 }
-const SAVE_FAIL_TEXT={
-  quota:L('保存失败：存储空间不足，请导出 JSON 并清理空间'),
-  idb:'保存失败：IndexedDB 不可用，已降级 localStorage（容量有限）',
-  io:'保存失败：自动重试 3 次仍未成功，请导出 JSON'
-};
+/* 语言可在运行时切换：按调用求值，模块级常量会把首次语言固化进横幅 */
+function saveFailText(code){
+  return ({quota:L('保存失败：存储空间不足，请导出 JSON 并清理空间'),
+    idb:L('保存失败：IndexedDB 不可用，已降级 localStorage（容量有限）'),
+    io:L('保存失败：自动重试 3 次仍未成功，请导出 JSON')})[code]||L('保存失败：自动重试 3 次仍未成功，请导出 JSON');
+}
 /** 保存失败常驻横幅（D-08）：配额给「导出 JSON / 清理空间」，其余给导出与原因 */
 function showSaveFailureBanner(code){
   let bar=$('saveBanner');
   if(!bar){
     bar=document.createElement('div');
     bar.id='saveBanner'; bar.className='load-banner error';
-    bar.innerHTML='<span></span><button id="saveExportBtn">导出 JSON</button><button id="saveCleanBtn">清理空间</button>';
+    bar.innerHTML=`<span></span><button id="saveExportBtn">${esc(L('导出 JSON'))}</button><button id="saveCleanBtn">${esc(L('清理空间'))}</button>`;
     document.body.insertBefore(bar,document.body.firstChild);
     $('saveExportBtn').addEventListener('click',()=>{ exportJSON().catch(e=>toast('导出失败：'+e.message,'error')); });
     $('saveCleanBtn').addEventListener('click',()=>{ pruneBgAssets(); toast('已清理未引用资产，正在重试保存','warn'); scheduleSave(); });
   }
-  bar.querySelector('span').textContent=SAVE_FAIL_TEXT[code]||SAVE_FAIL_TEXT.io;
+  bar.querySelector('span').textContent=saveFailText(code);
   bar.dataset.code=code;
 }
 /** D-10 离线缓存不完整常驻横幅：预缓存失败时不许静默降级成「没网就用不了」。

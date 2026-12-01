@@ -330,7 +330,7 @@ const TX_GLOSSCOV='按视场角与安装高度投影，统计可见设备覆盖�
     '对比 A→B':'Compare A→B', '个快照':' snapshots',
     '请先把当前图纸另存到工程库':'Save the current drawing to the project library first',
     '生成快照':'Create snapshot',
-    '快照使用独立命名空间 snap:<工程>:<快照>，不影响工程主记录与资产回收；删除快照不改动当前工程。':'Snapshots use a separate namespace snap:<project>:<snapshot> and do not affect the main project record or asset GC; deleting a snapshot does not change the current project.',
+    '快照使用独立命名空间 {ns}，不影响工程主记录与资产回收；删除快照不改动当前工程。':'Snapshots use a separate namespace {ns} and do not affect the main project record or asset GC; deleting a snapshot does not change the current project.',
     '每个快照保存对象、楼层、场地、底图引用与校准参数；照片/底图只存引用。':'Each snapshot stores objects, floors, site, base-map references and calibration; photos/base maps are stored by reference only.',
     '未变':'Unchanged', '两个快照没有差异。':'No differences between the two snapshots.',
     '差异较多，仅列出前':'Many differences; showing only the first ', '条；完整数据见快照记录。':' entries; see the snapshot record for the full data.',
@@ -913,7 +913,12 @@ const TX_GLOSSCOV='按视场角与安装高度投影，统计可见设备覆盖�
     '共 {total} 页，已导入第 {list} 页（横向并排，间距 {gap} m）':
       '{total} page(s); imported {list} ({gap} m apart)',
     '第 {list} 页没有可导入的图形，已跳过':
-      'Page(s) {list} had no importable shapes & were skipped'
+      'Page(s) {list} had no importable shapes & were skipped',
+    /* 组合标签：中文片段作为参数传入，避免把变量值拼进整句后查不到字典 */
+    '上移{n}':'Move {n} up', '下移{n}':'Move {n} down', '删除该{n}':'Delete {n}',
+    '在此{n}后插入一个{n}':'Insert {n} after this one',
+    '第{n}项':'Item {n}: ', '卸载插件 {plugin} ？':'Uninstall plugin {plugin}?',
+    '数据非法（{code}）':'Invalid data ({code})'
   };
   /** {name} 插值（不做 HTML 转义；写入 DOM/属性前由调用方走 esc，SVG 由导出层走 esc） */
   function fillTemplate(text, params) {
@@ -1267,7 +1272,17 @@ const TX_GLOSSCOV='按视场角与安装高度投影，统计可见设备覆盖�
     '已配置中继：跨 NAT 取决于 TURN 可用性与鉴权（未验证）':'Relay: NAT crossing depends on TURN availability/auth.',
     '本机候选：{v}':'Local candidates: {v}', '对端候选：{v}':'Remote candidates: {v}',
     '尚未收集到候选（邀请串可能未包含候选）':'No candidates yet (the invite string may not include them)',
-    '选中候选对：{pair}':'Selected candidate pair: {pair}'
+    '选中候选对：{pair}':'Selected candidate pair: {pair}',
+    /* 本轮 i18n 接入补齐：属性/圆弧/相机目录/插件/快照/加载横幅/保存失败横幅 */
+    'X（米，可为负）':'X (m, negative allowed)', 'Y（米，可为负）':'Y (m, negative allowed)',
+    '弧长':'Arc length', '厂商':'Vendor', '数量':'Qty', '测':'M',
+    '删除快照':'Delete snapshot', '删除产品目录':'Delete catalog',
+    '注册插件类型':'Register plugin type', '移除插件类型':'Remove plugin type',
+    '只读模式：已忽略对端的规则变更':'Read-only: ignored peer rule changes',
+    '插件调用超时：':'Plugin call timeout: ',
+    '协作待发':'Collab pending', '救援副本':'Rescue copy', '本地备份':'Local backup',
+    '导出救援 JSON':'Export rescue JSON', '导出 JSON':'Export JSON', '清理空间':'Free space',
+    '保存失败：自动重试 3 次仍未成功，请导出 JSON':'Save failed after 3 retries; export JSON'
   };
   Object.assign(PHRASES, MORE);
 
