@@ -32,6 +32,12 @@
  *   另保留 4000ms 绝对兜底与「探针失效」守卫。已知取舍：灵敏度 1.26–1.59×，
  *   1.2× 这类小幅回归不再拦截。判据来历见 docs/plans/bench-relative-gate-2026-12-01.md。
  *   CI=true 时禁止 --no-gate / PERF_NO_GATE（不允许 CI 关闸）。
+ *
+ * 2026-12-01（v2 探针，观测中）：v1 探针是纯标量循环，与优化器的耗时结构差得远——
+ *   优化器的大头在「每格一次数组字面量分配 + Math.hypot / Math.atan2 + 14×14×12 的候选扫描」。
+ *   新增 v2 探针逐项同形复制该内核（140×140 覆盖率格 + 积分图上界剪枝 + pointInFootprint），
+ *   与 v1 并行打印、**不参与判定**；判据仍是 R_LIM(Node 26)=3.6 / R_LIM(Node 20)=8.6。
+ *   负控 BENCH_SLOW_OPT=k 改为按「本次真实耗时」等比追加，保证 k=1.2 真的是 +20%。
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -134,7 +140,7 @@ code += `\n;globalThis.__bench = {
   resetState(){ state=createInitialState(); resetFrameRef(); return state; },
   baseObject, drawScene, invalidateStatic, visibleWorldRect, objectBounds, boundsIntersect, selectedIds,
   resetFrameRef, worldDims, analyzeCoverage, optimizeCameraPlacement, runRuleCheck, listRules, buildSymbolIndex, parseSvgSymbol,
-  doriRows
+  doriRows, pointInFootprint
 };`;
 vm.runInContext(code, sandbox, { filename: 'index.html<scripts>', displayErrors: true });
 const api = sandbox.__bench;
@@ -205,6 +211,117 @@ function calibWarmup() {
   calibSink = (calibSink + calibWork(CALIB_PASS)) & 1023;
 }
 
+/* ---- 同轮校准探针 v2（观测项：只打印，未参与判据）----
+   v1 是纯标量循环（整数 + 二维索引 + L1 内工作集），只覆盖「算术吞吐」；
+   而布点优化的耗时大头在别处：每格一次 `[px,py]` 数组字面量分配（GC 压力）
+   + Math.hypot / Math.atan2（libm，跨机型差异远大于整数乘法）+ 140×140 量级的栅格/
+   积分图读写。这就是比值跨机型残差 26.1% 的来源（EPYC 9V74 6.8 / Xeon 8573C 5.4）。
+   v2 因此按优化器内核逐项同形复制：14×14 候选网格 × 12 角度 × 覆盖率栅格
+   + 积分图上界剪枝（剪掉整个位置的全部角度）+ pointInFootprint 逐格判定（复用产物同一函数，
+   连分配的时机与形状都一致）。固定圈数（固定工作量），圈数不随宿主快慢自适应。 */
+const PRB_CELLS = 140;                 // 覆盖率格每边（19,600 格，比 analyzeCoverage 默认 6000 格大一档）
+const PRB_CAND = 14;                   // 候选网格每边：optimizeCameraPlacement 的 grid 默认值
+const PRB_ANG = 12;                    // 角度数：360 / 30
+const PRB_STEPS = 5;                   // 每圈最多新增台数：maxAdd 默认值
+const PRB_PASS = 1;                    // 固定圈数（≈ 一次 optimizeCameraPlacement 的完整工作量）
+const PRB_CELL_M = 14;                 // 每格边长（米）：r/cell ≈ 8.6，与优化器实测 ≈9.3 同量级
+const PRB_R = 120;                     // 视距（米）：optimizeCameraPlacement 的 phys 默认值
+const PRB_SPAN = PRB_CELLS * PRB_CELL_M;
+const PRB_W2 = PRB_CELLS + 1;
+/* 缓冲区模块级复用（与 v1 同理：每次调用都 new 会把分配与 GC 计入耗时）；
+   积分图的首行/首列永不写入、始终保持分配时的 0，与优化器里「每次 new 一个零矩阵」等价，
+   因此不需要额外 fill(0)。逐格的 [px,py] 字面量是**故意保留**的分配压力，见上。 */
+const PRB_GRID = new Uint8Array(PRB_CELLS * PRB_CELLS);
+const PRB_COV = new Uint8Array(PRB_CELLS * PRB_CELLS);
+const PRB_INT = new Uint32Array(PRB_W2 * PRB_W2);
+const PRB_POS = new Float64Array((PRB_CAND + 1) * (PRB_CAND + 1) * 2);
+let probeSink = 0;
+for (let j = 0, k = 0; j <= PRB_CAND; j++) {
+  for (let i = 0; i <= PRB_CAND; i++, k += 2) {
+    PRB_POS[k] = PRB_SPAN * i / PRB_CAND;
+    PRB_POS[k + 1] = PRB_SPAN * j / PRB_CAND;
+  }
+}
+/** 一圈 = 栅格化 + (积分图重建 → 候选扫描 → 落子) × PRB_STEPS；返回值是确定性校验位 */
+function probeV2Work(passes) {
+  const N = PRB_CELLS, w = PRB_W2, cell = PRB_CELL_M, r = PRB_R;
+  const grid = PRB_GRID, cov = PRB_COV, I = PRB_INT, pos = PRB_POS;
+  const footprint = api.pointInFootprint;
+  const cam = { kind: 'sector', x: 0, y: 0, r, fov: 90, angle: 0 };
+  let sink = 0;
+  for (let pass = 0; pass < passes; pass++) {
+    /* (1) 栅格化：与 analyzeCoverage 同形的「逐格判定 + 写掩码」——0=区内未覆盖 1=已覆盖 2=区外 */
+    const seed = pass * 29;
+    for (let j = 0, idx = 0; j < N; j++) {
+      for (let i = 0; i < N; i++, idx++) {
+        const v = (i * 7 + j * 13 + seed) & 31;
+        grid[idx] = v < 16 ? 0 : (v < 24 ? 1 : 2);
+        cov[idx] = v < 16 ? 0 : (v < 24 ? 1 : 0);
+      }
+    }
+    for (let step = 0; step < PRB_STEPS; step++) {
+      /* (2) 积分图重建：「区内且未覆盖」格的二维前缀和（Uint32，逐格 2 读 1 写 + 1 次行累加） */
+      for (let j = 0; j < N; j++) {
+        let rowSum = 0;
+        const base = j * w, next = (j + 1) * w;
+        for (let i = 0; i < N; i++) {
+          const idx = j * N + i;
+          rowSum += (grid[idx] === 0 && cov[idx] === 0) ? 1 : 0;
+          I[next + i + 1] = I[base + i + 1] + rowSum;
+        }
+      }
+      /* (3) 候选扫描：先用积分图算「外接圆内未覆盖格数」上界，上界不超过当前最优就整位置跳过；
+         否则 12 个角度逐个用 pointInFootprint 判定外接窗口内的格子 */
+      let bestGain = 0, bestP = 0, bestAngle = 0;
+      for (let p = 0; p < pos.length; p += 2) {
+        const x = pos[p], y = pos[p + 1];
+        const i0 = Math.max(0, Math.floor((x - r) / cell));
+        const i1 = Math.min(N - 1, Math.ceil((x + r) / cell));
+        const j0 = Math.max(0, Math.floor((y - r) / cell));
+        const j1 = Math.min(N - 1, Math.ceil((y + r) / cell));
+        const upper = I[(j1 + 1) * w + (i1 + 1)] - I[j0 * w + (i1 + 1)] - I[(j1 + 1) * w + i0] + I[j0 * w + i0];
+        if (upper <= bestGain) continue;
+        for (let a = 0; a < PRB_ANG; a++) {
+          cam.x = x; cam.y = y; cam.angle = (a * 360) / PRB_ANG;
+          let gain = 0;
+          for (let j = j0; j <= j1; j++) {
+            const py = (j + 0.5) * cell, row = j * N;
+            for (let i = i0; i <= i1; i++) {
+              const idx = row + i;
+              if (grid[idx] !== 0 || cov[idx] !== 0) continue;
+              if (!footprint([(i + 0.5) * cell, py], cam)) continue;
+              gain++;
+            }
+          }
+          if (gain > bestGain) { bestGain = gain; bestP = p; bestAngle = a; }
+        }
+      }
+      if (bestGain <= 0) break;
+      /* (4) 落子：把选中候选实际覆盖到的格子写进覆盖掩码（次数远小于候选扫描） */
+      const bx = pos[bestP], by = pos[bestP + 1];
+      cam.x = bx; cam.y = by; cam.angle = (bestAngle * 360) / PRB_ANG;
+      const bi0 = Math.max(0, Math.floor((bx - r) / cell)), bi1 = Math.min(N - 1, Math.ceil((bx + r) / cell));
+      const bj0 = Math.max(0, Math.floor((by - r) / cell)), bj1 = Math.min(N - 1, Math.ceil((by + r) / cell));
+      for (let j = bj0; j <= bj1; j++) {
+        const py = (j + 0.5) * cell, row = j * N;
+        for (let i = bi0; i <= bi1; i++) {
+          const idx = row + i;
+          if (grid[idx] !== 0 || cov[idx] !== 0) continue;
+          if (!footprint([(i + 0.5) * cell, py], cam)) continue;
+          cov[idx] = 1;
+        }
+      }
+      sink += bestGain;
+    }
+    sink += I[w + 1] & 1023;
+  }
+  return sink;
+}
+/** 预热一圈（JIT + 分支预测器进入稳态），之后所有计时都在同一工作量上进行 */
+function probeV2Warmup() {
+  probeSink = (probeSink + probeV2Work(PRB_PASS)) & 1023;
+}
+
 function timeSamples(n, fn) {
   const arr = new Float64Array(n);
   for (let i = 0; i < n; i++) { const t0 = now(); fn(i); arr[i] = now() - t0; }
@@ -265,25 +382,25 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
   const times = [];
   const ctimes = [];
   const ratios = [];
+  const ptimes = [];
+  const v2ratios = [];
   let last = null;
+  let lastProbe = 0;
   /* 负控用的空转：按毫秒烧 CPU，用来把「布点优化路径」等比拖慢。
      用独立 sink，避免污染校准探针的校验位（否则负控会被误报成「探针被改写」）。 */
   const spin = (ms) => { const t = now(); while (now() - t < ms) spinSink = (spinSink + 1) & 1023; };
-  /* 拖慢基准取「未受干扰的一次真实耗时」，不能拿上一轮已被拉长的耗时当基准，否则会指数放大 */
-  let slowBase = 0;
-  if (slow > 1) {
-    const t = now();
-    api.optimizeCameraPlacement(api.state);
-    slowBase = now() - t;
-  }
   /* 交错采样：每次量完布点优化，立刻量一次校准探针（同一热稳态、同一进程），
      optimizerMs 仍是「多次取最小」，现行绝对判据的输入口径不变；校准与比值只作观测。 */
   calibWarmup();
+  probeV2Warmup();
   const calibPasses = CALIB_PASS;
+  const probePasses = PRB_PASS;
   for (let i = 0; i < PAIRS; i++) {
     const t0 = now();
     last = api.optimizeCameraPlacement(api.state);
-    if (slow > 1) spin((slow - 1) * slowBase);
+    /* 负控按「本次真实耗时」等比追加，而不是按开跑前一次性测得的基准：后者会把
+       「优化器本身变慢」也算进基准，导致 x1.2 实际只抬升 ~13%，负控强度被稀释。 */
+    if (slow > 1) spin((slow - 1) * (now() - t0));
     const opt = now() - t0;
     times.push(opt);
     const t1 = now();
@@ -291,6 +408,14 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
     const cal = now() - t1;
     ctimes.push(cal);
     if (opt > 0 && cal > 0) ratios.push(opt / cal);
+    /* v2 探针紧跟 v1 之后：同一热稳态、同一进程，只记录不判定 */
+    const t2 = now();
+    const rv = probeV2Work(probePasses);
+    const prb = now() - t2;
+    probeSink = (probeSink + rv) & 1023;
+    lastProbe = rv;
+    ptimes.push(prb);
+    if (opt > 0 && prb > 0) v2ratios.push(opt / prb);
   }
   out.optimizerMs = +Math.min(...times).toFixed(1);
   out.optimizerSuggestions = last.suggestions.length;
@@ -307,6 +432,14 @@ out.coverageRatio = +(cov.ratio * 100).toFixed(1);
   /* 探针完整性（观测用）：同一工作量两次结果必须相同，且不能退化成 0（被 JIT 折叠） */
   out.calibDeterministic = calibWork(200) === calibWork(200);
   out.optimizerCalibRatios = ratios.map(v => +v.toFixed(3));
+  /* 5a-3) v2 探针读数（观测项）：口径与 v1 完全对齐（median/median + 配对剔除），便于横向比较。
+     probeV2Sink 是固定工作量校验位——同一份源码在任何机型上都必须是同一个数，
+     变了就说明工作量被改（例如某个循环被 JIT 折掉），此时比值不可信。 */
+  out.probeV2Passes = probePasses;
+  out.probeV2Ms = +Math.min(...ptimes).toFixed(1);
+  out.probeV2TimesMs = ptimes.map(v => +v.toFixed(1));
+  out.probeV2Sink = lastProbe;
+  out.optimizerProbeV2Ratios = v2ratios.map(v => +v.toFixed(3));
 }
 
 /* 5b) 大场地：5000×5000m + 30 摄像头，固定目标格数（B-09 验收口径） */
@@ -572,6 +705,10 @@ function printHuman(out, rounds) {
   console.log(out.nodeLimit
     ? `  归一化：R_REF(Node ${out.nodeMajor}) = ${out.nodeLimit.ref} → 本次 ${out.optimizerCalibNormalized}×（判据 ${out.nodeLimit.lim}，参考线 ${out.nodeLimit.warn}）`
     : `  归一化：Node ${out.nodeMajor} 的 R_REF 未登记（只跑绝对兜底，比值不判定）`);
+  console.log(`  探针 v2（与布点优化同形：14×14 候选 × 12 角度 × 140×140 格 + 积分图剪枝 + pointInFootprint）：`
+    + `median ${out.probeV2MedianMs} ms × ${out.probeV2Passes} 圈（最小 ${out.probeV2Ms} ms）`
+    + `；比值 ${out.optimizerProbeV2MediansRatio}（配对比值中位数 ${out.optimizerProbeV2Median}，剔除 ${out.optimizerProbeV2Dropped} 个偏离 >20%，`
+    + `保留极差 ${out.optimizerProbeV2SpreadPct}%，固定工作量校验位 ${out.probeV2Sink}${out.probeV2Deterministic ? ' 三轮一致' : ' 三轮不一致'}）——仅观测，不参与判定`);
   console.log(`  大场地覆盖率：5000×5000m + 30 摄像头 ${out.coverageBigMs} ms（${out.coverageBigCells} 格，覆盖率 ${out.coverageBigRatio}%，目标 < 300ms）`);
   console.log(`  缩放无关性：zoom 0.25/1/4/16 覆盖率 ${out.coverageZoomRatios.join(' / ')}%，差异 ${out.coverageZoomSpreadPp} 个百分点（目标 ≤ 1）`);
   console.log(`  规则检查：2000 对象 / ${out.ruleTypeCount} 类型阈值 ${out.ruleCheckMs} ms（候选对 ${out.rulePairs} / 理论 ${out.ruleTheoretical}，${(out.rulePairRatio * 100).toFixed(2)}%，违规 ${out.ruleViolations} 条，目标 ≤ 500ms）`);
@@ -655,6 +792,29 @@ function runParent() {
   }
   out.calibPasses = rounds[0] && rounds[0].calibPasses;
   out.calibDeterministic = rounds.every(r => r.calibDeterministic);
+  /* v2 探针（观测项）：统计口径与 v1 完全一致，才谈得上横向比较哪一版残差更小 */
+  const prbAll = rounds.flatMap(r => r.probeV2TimesMs || []).filter(Number.isFinite);
+  if (optAll.length && prbAll.length) {
+    const pMed = medianOf(prbAll);
+    if (pMed > 0) {
+      out.optimizerProbeV2MediansRatio = +(medianOf(optAll) / pMed).toFixed(3);
+      out.probeV2MedianMs = +pMed.toFixed(1);
+    }
+  }
+  const v2pooled = rounds.flatMap(r => r.optimizerProbeV2Ratios || []).filter(Number.isFinite);
+  if (v2pooled.length) {
+    const raw = medianOf(v2pooled);
+    const kept = v2pooled.filter(v => Math.abs(v / raw - 1) <= 0.2);
+    out.optimizerProbeV2Median = +(kept.length >= 3 ? medianOf(kept) : raw).toFixed(3);
+    out.optimizerProbeV2Dropped = v2pooled.length - kept.length;
+    const kMin = Math.min(...(kept.length ? kept : v2pooled)), kMax = Math.max(...(kept.length ? kept : v2pooled));
+    out.optimizerProbeV2SpreadPct = +(((kMax / kMin) - 1) * 100).toFixed(1);
+  }
+  out.probeV2Passes = rounds[0] && rounds[0].probeV2Passes;
+  out.probeV2Ms = +Math.min(...rounds.map(r => r.probeV2Ms)).toFixed(1);
+  /* 固定工作量校验：三轮（三个独立进程）的校验位必须完全一致 */
+  out.probeV2Sink = rounds[0] && rounds[0].probeV2Sink;
+  out.probeV2Deterministic = rounds.every(r => r.probeV2Sink === out.probeV2Sink);
   /* 按 Node 大版本取阈值：未实测的版本只打印「未登记」，不做判定 */
   out.nodeMajor = process.versions.node.split('.')[0];
   out.nodeLimit = Object.prototype.hasOwnProperty.call(LIMITS_BY_NODE, out.nodeMajor) ? LIMITS_BY_NODE[out.nodeMajor] : null;
@@ -670,9 +830,6 @@ function runParent() {
   if (noGate) process.exit(0);
   const failed = [];
   if (!out.svgRejectContains64KB) failed.push('❌ SVG 超限样本未被 64 KB 上限拒绝（安全边界失效）');
-  /* 校准探针目前**只观测、不判红**（判据已回滚为绝对阈值 1500 ms）：
-     探针异常只打告警，因为它的读数还没定出跨环境可信的 R_REF。
-     等 CI 上收够 ≥3 次实测、把 Node 20 / Node 26 的基准分别定下来后再切判据。 */
   /* 探针守卫：校准读数是比值判据的分母，被 JIT 折叠或耗时崩塌时必须判红，
      否则比值会失真成「看起来很快」而静默放过。 */
   if (!(out.calibMsMin >= CALIB_MIN_MS) || out.calibDeterministic === false) {
@@ -680,6 +837,9 @@ function runParent() {
   }
   if (!Number.isFinite(out.optimizerCalibMediansRatio)) {
     failed.push('❌ 同轮校准比缺失（探针未运行）');
+  }
+  if (out.probeV2Deterministic === false) {
+    console.warn(`⚠️  v2 探针固定工作量校验失败（三轮校验位不一致，读数 ${out.probeV2Sink}）：比值仅供参考，不参与判定`);
   }
   if (!out.nodeLimit) {
     console.warn(`⚠️  Node ${out.nodeMajor} 的 R_REF/LIM 未登记（只跑绝对兜底 ${OPT_FLOOR_MS} ms，比值不判定）——`
